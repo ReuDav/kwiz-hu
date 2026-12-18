@@ -63,7 +63,37 @@
 
 	function selectedText(question: ReportQuestion, selected: AnswerValue): string {
 		if (selected === null || selected === undefined) return '';
-		if (question.type === 'fill_in_the_blank' || question.type === 'open_ended') return String(selected);
+		if (question.type === 'fill_in_the_blank' || question.type === 'open_ended' || question.type === 'math_response') return String(selected);
+		if (question.type === 'hot_text' && Array.isArray(selected)) return (selected as number[]).map((i) => question.options[i] ?? '').join(', ');
+		if (question.type === 'graphing') {
+			const pts = selected && typeof selected === 'object' && 'points' in selected ? (selected as { points: { x: number; y: number }[] }).points : [];
+			return pts.map((p) => `(${p.x}; ${p.y})`).join(', ');
+		}
+		if (question.type === 'categorize' && Array.isArray(selected)) {
+			const meta = question.metadata ?? {};
+			const items = Array.isArray(meta.items) ? meta.items : [];
+			const groups = Array.isArray(meta.groups) ? meta.groups : [];
+			return (selected as number[]).map((g, i) => {
+				const it = items[i];
+				const text = typeof it === 'string' ? it : it && typeof it === 'object' && 'text' in it ? String((it as { text?: string }).text ?? '') : '';
+				return `${text} → ${groups[g] ?? '?'}`;
+			}).join('; ');
+		}
+		if (question.type === 'drop_down' && Array.isArray(selected)) return (selected as string[]).join(' | ');
+		if (question.type === 'labeling' && Array.isArray(selected)) return (selected as string[]).join('; ');
+		if (question.type === 'discussion_board') return 'Beszélgetőtábla';
+		if (question.type === 'multi_part' && Array.isArray(selected)) {
+			const parts = Array.isArray(question.metadata?.parts) ? question.metadata!.parts! : [];
+			return parts.map((p, i) => {
+				const a = (selected as AnswerValue[])[i];
+				const text = p.type === 'multiple_choice' || p.type === 'true_false'
+					? (p.options[Number(a)] ?? '')
+					: p.type === 'multiple_select'
+						? (Array.isArray(a) ? (a as number[]).map((n) => p.options[n] ?? '').join(', ') : '')
+						: String(a ?? '');
+				return `${String.fromCharCode(65 + i)}: ${text}`;
+			}).join(' | ');
+		}
 		if (question.type === 'draw') return 'Rajz elküldve';
 		if (question.type === 'audio_response') return 'Hangfelvétel elküldve';
 		if (question.type === 'video_response') return 'Videófelvétel elküldve';
@@ -88,6 +118,7 @@
 	function cellLabel(question: ReportQuestion): string {
 		if (question.type === 'poll') return 'Szavazat';
 		if (question.type === 'slide') return 'Dia';
+		if (question.type === 'discussion_board') return 'Beszélgetőtábla';
 		return 'Nincs értékelve';
 	}
 
@@ -286,7 +317,7 @@
 													{:else if q.type === 'audio_response'}
 														<audio controls src={media} class="mt-1 w-full"></audio>
 													{:else}
-														<video controls src={media} class="mt-1 max-h-52 rounded-lg"></video>
+														<video controls src={media} class="mt-1 max-h-52 rounded-lg"><track kind="captions" /></video>
 													{/if}
 												{:else}
 													<p class="mt-1 text-sm text-slate-600">{selectedText(q, cell.selected)}</p>

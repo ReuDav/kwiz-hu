@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { Sparkles, LayoutDashboard, LogIn, LogOut, DoorOpen, Settings } from 'lucide-svelte';
+	import { Sparkles, LayoutDashboard, LogIn, LogOut, DoorOpen, Settings, BookOpen } from 'lucide-svelte';
 
 	let { children } = $props();
 
@@ -20,6 +20,7 @@
 		path.startsWith('/dashboard') && !path.startsWith('/dashboard/settings')
 	);
 	const settingsActive = $derived(path.startsWith('/dashboard/settings'));
+	const libraryActive = $derived(path.startsWith('/dashboard/library'));
 
 	function logout() {
 		auth.logout();
@@ -36,17 +37,17 @@
 			<span class="blob blob-4"></span>
 		</div>
 
-		<header class="sticky top-0 z-40 border-b border-white/60 bg-white/65 backdrop-blur-xl">
+		<header class="sticky top-0 z-40 border-b border-white/60 bg-white/85">
 			<div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-4">
 				<a href="/" class="group flex shrink-0 items-center gap-2 sm:gap-2.5" aria-label="kwiz.hu – főoldal">
 					<span class="hidden h-9 w-9 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 transition duration-200 group-hover:rotate-0 min-[360px]:flex">
 						<Sparkles size={18} />
 					</span>
-					<span class="logo-word text-[1.4rem] text-slate-900 min-[360px]:text-[1.65rem]">kwiz<span class="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">.hu</span></span>
+					<span class="logo-word text-[1.4rem] min-[360px]:text-[1.65rem]">kwiz<span class="logo-accent">.hu</span></span>
 				</a>
 
 				<nav class="flex min-w-0 items-center gap-0.5 sm:gap-1">
-					<a href="/join" class="btn-ghost !px-2 sm:!px-3">
+					<a href="/join" class="btn-ghost !px-2 sm:!px-3" aria-label="Csatlakozás">
 						<DoorOpen size={16} />
 						<span class="hidden sm:inline">Csatlakozás</span>
 					</a>
@@ -55,13 +56,23 @@
 						<a
 							href="/dashboard"
 							class="btn-ghost !px-2 sm:!px-3 {dashboardActive ? 'bg-white text-violet-700 shadow-sm hover:bg-white hover:text-violet-700' : ''}"
+							aria-label="Irányítópult"
 						>
 							<LayoutDashboard size={16} />
 							<span class="hidden sm:inline">Irányítópult</span>
 						</a>
 						<a
+							href="/dashboard/library"
+							class="btn-ghost !px-2 sm:!px-3 {libraryActive ? 'bg-white text-violet-700 shadow-sm hover:bg-white hover:text-violet-700' : ''}"
+							aria-label="Könyvtár"
+						>
+							<BookOpen size={16} />
+							<span class="hidden sm:inline">Könyvtár</span>
+						</a>
+						<a
 							href="/dashboard/settings"
 							class="btn-ghost !px-2 sm:!px-3 {settingsActive ? 'bg-white text-violet-700 shadow-sm hover:bg-white hover:text-violet-700' : ''}"
+							aria-label="Beállítások"
 						>
 							<Settings size={16} />
 							<span class="hidden sm:inline">Beállítások</span>
@@ -72,12 +83,12 @@
 						>
 							{(auth.user?.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
 						</span>
-						<button type="button" class="btn-ghost !px-2 sm:!px-3" onclick={logout}>
+						<button type="button" class="btn-ghost !px-2 sm:!px-3" onclick={logout} aria-label="Kilépés">
 							<LogOut size={16} />
 							<span class="hidden sm:inline">Kilépés</span>
 						</button>
 					{:else}
-						<a href="/login" class="btn-ghost !px-2 sm:!px-3">
+						<a href="/login" class="btn-ghost !px-2 sm:!px-3" aria-label="Belépés">
 							<LogIn size={16} />
 							<span class="hidden sm:inline">Belépés</span>
 						</a>
@@ -89,11 +100,15 @@
 	{/if}
 
 	<main class="flex-1">
-		{@render children()}
+		{#key path}
+			<div class="page-enter">
+				{@render children()}
+			</div>
+		{/key}
 	</main>
 
 	{#if showChrome}
-		<footer class="border-t border-white/60 bg-white/40 px-4 py-6 text-center text-xs text-slate-400 backdrop-blur">
+		<footer class="border-t border-white/60 bg-white/60 px-4 py-6 text-center text-xs text-slate-600">
 			kwiz.hu – kvízkészítő és hosztoló platform
 		</footer>
 	{/if}

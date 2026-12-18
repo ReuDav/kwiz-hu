@@ -5,6 +5,9 @@ require_once dirname(__DIR__, 2) . '/bootstrap.php';
 Request::requireMethod(['PUT', 'POST']);
 
 $user = Auth::requireUser();
+$ip = client_ip();
+RateLimiter::hit('quiz_save_user', (string) $user['id'], 30, 600, 600, 'Túl sok kvízmentés.');
+RateLimiter::hit('quiz_save_ip', $ip, 60, 600, 600, 'Túl sok kvízmentés.');
 $db = Database::pdo();
 $body = Request::body();
 

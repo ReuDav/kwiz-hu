@@ -16,7 +16,7 @@ final class RateLimiter
      * Ha az adott művelet + azonosító még blokkolva van, 429-es hibát ad.
      * A kérés elején kell hívni.
      */
-    public static function check(string $action, string $identifier, int $maxAttempts, int $windowSeconds, int $blockSeconds): void
+    public static function check(string $action, string $identifier, int $maxAttempts, int $windowSeconds, int $blockSeconds, string $message = ''): void
     {
         $db = Database::pdo();
         $stmt = $db->prepare('SELECT blocked_until FROM rate_limits WHERE action = ? AND identifier = ? LIMIT 1');
@@ -27,8 +27,18 @@ final class RateLimiter
         }
         $until = strtotime((string) $row['blocked_until'] . ' UTC');
         if ($until !== false && $until > time()) {
-            self::deny($until - time());
+            self::deny($until - time(), $message);
         }
+    }
+
+    /**
+     * Minden kérés számít (sikeres és sikertelen is). Ha az ablakban eléri a
+     * maximumot, a következő kérést 429-cel elutasítja a blokk végéig.
+     */
+    public static function hit(string $action, string $identifier, int $maxAttempts, int $windowSeconds, int $blockSeconds, string $message = ''): void
+    {
+        self::check($action, $identifier, $maxAttempts, $windowSeconds, $blockSeconds, $message);
+        self::fail($action, $identifier, $maxAttempts, $windowSeconds, $blockSeconds);
     }
 
     /**
@@ -94,14 +104,22 @@ final class RateLimiter
         Database::pdo()->prepare('DELETE FROM rate_limits WHERE action = ? AND identifier = ?')->execute([$action, $identifier]);
     }
 
-    private static function deny(int $retryAfterSeconds): never
+    private static function deny(int $retryAfterSeconds, string $message = ''): never
     {
         $retryAfter = max(1, $retryAfterSeconds);
         $minutes = (int) ceil($retryAfter / 60);
         if (!headers_sent()) {
             header('Retry-After: ' . $retryAfter);
         }
-        $when = $minutes <= 1 ? '1 perc' : $minutes . ' perc';
-        Response::error('Túl sok sikertelen próbálkozás. Próbáld újra ' . $when . ' múlva.', 429);
+        if ($minutes <= 1) {
+            $when = '1 perc';
+        } elseif ($minutes >= 120) {
+            $hours = (int) ceil($minutes / 60);
+            $when = $hours . ' óra';
+        } else {
+            $when = $minutes . ' perc';
+        }
+        $prefix = $message !== '' ? $message : 'Túl sok sikertelen próbálkozás.';
+        Response::error($prefix . ' Próbáld újra ' . $when . ' múlva.', 429);
     }
 }

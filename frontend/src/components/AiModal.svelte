@@ -43,8 +43,8 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && !loading && onClose()} />
 
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
-	<div class="card max-h-[90vh] w-full max-w-xl overflow-y-auto p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="AI kvízgenerátor">
+<div class="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+	<div class="modal-panel card max-h-[90vh] w-full max-w-xl overflow-y-auto p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="AI kvízgenerátor">
 		<div class="flex items-start justify-between gap-3 sm:gap-4">
 			<div class="min-w-0">
 				<h2 class="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">

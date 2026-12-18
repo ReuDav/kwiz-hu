@@ -21,9 +21,10 @@ if (!$quiz['is_public'] && !$isOwner) {
 }
 
 if (!$isOwner) {
-    // Nyilvános kvíznél a válaszok rejtve maradnak
+    // Nyilvános kvíznél a válaszok és a megoldást tartalmazó metaadat rejtve marad
     $quiz['questions'] = array_map(static function (array $q): array {
         unset($q['correct_answers'], $q['explanation']);
+        $q['metadata'] = new stdClass();
         return $q;
     }, $quiz['questions']);
 }

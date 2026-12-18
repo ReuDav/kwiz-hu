@@ -7,7 +7,7 @@ export const OPTION_TYPES: QuestionType[] = ['multiple_choice', 'multiple_select
 export const MANUAL_TYPES: QuestionType[] = ['open_ended', 'draw', 'audio_response', 'video_response'];
 
 /** Típusok, amelyeknél nincs automatikus jó/rossz értékelés. */
-export const UNSCORED_TYPES: QuestionType[] = ['poll', ...MANUAL_TYPES, 'slide'];
+export const UNSCORED_TYPES: QuestionType[] = ['poll', ...MANUAL_TYPES, 'slide', 'discussion_board'];
 
 export function isOptionType(type: QuestionType): boolean {
 	return OPTION_TYPES.includes(type);
@@ -36,6 +36,39 @@ export function defaultMetadata(type: QuestionType): QuestionMetadata {
 	if (type === 'hotspot') return { image_url: '', target_zone: { x: 50, y: 50, radius: 10 } };
 	if (type === 'draw') return { width: 800, height: 500 };
 	if (type === 'audio_response' || type === 'video_response') return { max_seconds: 30 };
+	if (type === 'math_response') return { equivalence: true };
+	if (type === 'graphing') return { graph_type: 'point', range: 10, correct_points: [{ x: 1, y: 1 }] };
+	if (type === 'hot_text') return { partial_scoring: true };
+	if (type === 'categorize') {
+		return {
+			groups: ['Első csoport', 'Második csoport'],
+			items: [
+				{ text: '', group: 0 },
+				{ text: '', group: 1 }
+			],
+			partial_scoring: true
+		};
+	}
+	if (type === 'drop_down') {
+		return {
+			template: 'A ___ és a ___ egymás mellett van.',
+			dropdown_blanks: [
+				{ options: ['', ''], accepted: [''] },
+				{ options: ['', ''], accepted: [''] }
+			]
+		};
+	}
+	if (type === 'labeling') return { image_url: '', labels: [{ text: '', x: 50, y: 50 }, { text: '', x: 50, y: 50 }], extra_choices: [] };
+	if (type === 'discussion_board') return { allow_comments: true, allow_multiple_posts: true };
+	if (type === 'multi_part') {
+		return {
+			scoring: 'separate',
+			parts: [
+				{ type: 'multiple_choice', question_text: '', options: ['', '', '', ''], correct_answers: [0], metadata: {} },
+				{ type: 'multiple_choice', question_text: '', options: ['', '', '', ''], correct_answers: [0], metadata: {} }
+			]
+		};
+	}
 	return {};
 }
 
@@ -52,11 +85,25 @@ export function blankQuestion(type: QuestionType): Question {
 		points: 1000,
 		explanation: ''
 	};
-	if (type === 'true_false') return { ...base, options: ['Igaz', 'Hamis'], correct_answers: [0] };
-	if (type === 'fill_in_the_blank') return { ...base, options: [], correct_answers: [''] };
-	if (type === 'poll') return { ...base, correct_answers: [], points: 0 };
-	if (type === 'multiple_select') return base;
-	if (type === 'reorder') return { ...base, options: ['', '', ''], correct_answers: [] };
-	if (type === 'slide') return { ...base, options: [], correct_answers: [], points: 0 };
-	return { ...base, options: [], correct_answers: [] };
+	switch (type) {
+		case 'true_false':
+			return { ...base, options: ['Igaz', 'Hamis'] };
+		case 'fill_in_the_blank':
+		case 'math_response':
+			return { ...base, options: [], correct_answers: [''] };
+		case 'poll':
+			return { ...base, correct_answers: [], points: 0 };
+		case 'reorder':
+			return { ...base, options: ['', '', ''], correct_answers: [] };
+		case 'slide':
+		case 'discussion_board':
+			return { ...base, options: [], correct_answers: [], points: 0 };
+		case 'hot_text':
+			return { ...base, correct_answers: [] };
+		case 'multiple_choice':
+		case 'multiple_select':
+			return base;
+		default:
+			return { ...base, options: [], correct_answers: [] };
+	}
 }

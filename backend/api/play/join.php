@@ -11,11 +11,14 @@ $joinCode = preg_replace('/\D/', '', (string) ($body['join_code'] ?? '')) ?? '';
 $nickname = clean_text((string) ($body['nickname'] ?? ''), 40);
 $avatar = strtolower(trim((string) ($body['avatar'] ?? 'fox')));
 
-if (strlen($joinCode) !== 6) {
-    Response::error('Adj meg egy 6 jegyű belépőkódot.', 422);
+if (strlen($joinCode) !== 5) {
+    Response::error('Adj meg egy 5 jegyű belépőkódot.', 422);
 }
 if (mb_strlen($nickname) < 2 || mb_strlen($nickname) > 20) {
     Response::error('A becenév 2 és 20 karakter között legyen.', 422);
+}
+if (!Profanity::isNameAllowed($nickname)) {
+    Response::error('Ez a becenév nem használható. Válassz másikat!', 422);
 }
 if (!in_array($avatar, AVATARS, true)) {
     $avatar = 'fox';
@@ -49,6 +52,14 @@ if ($session['status'] === 'active' && $session['expires_at'] !== null) {
 
 if ($session['status'] === 'finished') {
     Response::error('Ez a játék már véget ért.', 403);
+}
+
+// Ugyanaz a becenév nem lehet kétszer ugyanabban a játékban
+$dup = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND is_kicked = 0 AND LOWER(nickname) = LOWER(?) LIMIT 1');
+$dup->execute([$sessionId, $nickname]);
+if ($dup->fetchColumn() !== false) {
+    RateLimiter::fail('join_ip', $ip, 20, 300, 300);
+    Response::error('Ez a becenév már foglalt ebben a játékban. Válassz másikat!', 409);
 }
 
 $now = now_utc();

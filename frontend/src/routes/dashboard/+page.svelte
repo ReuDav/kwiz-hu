@@ -22,7 +22,8 @@
 		Link2,
 		Copy,
 		Check,
-		Layers
+		Layers,
+		BookOpen
 	} from 'lucide-svelte';
 
 	let quizzes = $state<QuizSummary[]>([]);
@@ -116,6 +117,16 @@
 		}
 	}
 
+	async function deleteSession(session: Session) {
+		if (!confirm(`Biztosan törlöd a(z) „${session.quiz_title}” munkamenetet? A játékosok, a válaszok és a riport is törlődnek.`)) return;
+		try {
+			await api(`/sessions/delete.php?id=${session.id}`, { method: 'DELETE', auth: true });
+			await load();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : 'Nem sikerült törölni a munkamenetet.';
+		}
+	}
+
 	function statusLabel(status: string): string {
 		return status === 'waiting' ? 'Várakozik' : status === 'active' ? 'Aktív' : 'Befejezve';
 	}
@@ -144,9 +155,14 @@
 			<h1 class="mt-1 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Üdv, {auth.user?.name ?? 'hoszt'}!</h1>
 			<p class="mt-2 text-sm text-slate-500">Itt kezeled a kvízeidet és a munkameneteidet.</p>
 		</div>
-		<a href="/dashboard/quizzes/new" class="btn-primary">
-			<Plus size={18} /> Új kvíz
-		</a>
+		<div class="flex flex-wrap gap-2">
+			<a href="/dashboard/library" class="btn-secondary">
+				<BookOpen size={18} /> Kvízkönyvtár
+			</a>
+			<a href="/dashboard/quizzes/new" class="btn-primary">
+				<Plus size={18} /> Új kvíz
+			</a>
+		</div>
 	</div>
 
 	{#if error}
@@ -283,6 +299,15 @@
 								<a href={`/dashboard/reports/${session.id}`} class="btn-secondary !px-3 !py-2 !text-xs">
 									<BarChart3 size={14} /> Riport
 								</a>
+								<button
+									type="button"
+									class="btn-ghost !px-2 text-rose-500 hover:!bg-rose-50 hover:!text-rose-600"
+									onclick={() => deleteSession(session)}
+									aria-label="Munkamenet törlése"
+									title="Munkamenet törlése"
+								>
+									<Trash2 size={16} />
+								</button>
 							</div>
 						</div>
 					{/each}
@@ -293,8 +318,8 @@
 </div>
 
 {#if hostingQuiz}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4">
-		<div class="card max-h-[92vh] w-full max-w-lg overflow-y-auto p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="Hosztolási beállítások">
+	<div class="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4">
+		<div class="modal-panel card max-h-[92vh] w-full max-w-lg overflow-y-auto p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="Hosztolási beállítások">
 			<div class="flex items-start justify-between gap-4">
 				<div>
 					<h2 class="text-xl font-bold text-slate-900">Hosztolás</h2>

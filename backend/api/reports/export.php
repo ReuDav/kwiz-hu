@@ -46,8 +46,13 @@ foreach ($report['players'] as $player) {
         $cell = $player['cells']['q' . $q['id']] ?? null;
         if ($cell === null) {
             $row[] = '-';
-        } elseif ($cell['is_correct'] === null) {
-            $row[] = $q['type'] === 'poll' ? 'Szavazat' : ($q['type'] === 'slide' ? 'Dia' : 'Nincs értékelve');
+        		} elseif ($cell['is_correct'] === null) {
+			$row[] = match ($q['type']) {
+				'poll' => 'Szavazat',
+				'slide' => 'Dia',
+				'discussion_board' => 'Beszélgetőtábla',
+				default => 'Nincs értékelve',
+			};
         } else {
             $row[] = ($cell['is_correct'] ? 'Helyes' : 'Rossz') . ' (' . $cell['points'] . ' pont)';
         }

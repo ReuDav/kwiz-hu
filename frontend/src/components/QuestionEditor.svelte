@@ -1,8 +1,10 @@
 <script lang="ts">
-	import type { Question, QuestionType } from '$lib/types';
+	import type { MultiPartQuestion, Question, QuestionType } from '$lib/types';
 	import { QUESTION_TYPE_LABELS } from '$lib/types';
 	import { defaultMetadata, isManualType } from '$lib/questions';
 	import { Trash2, ArrowUp, ArrowDown, Plus, X, Check } from 'lucide-svelte';
+	import ListInput from '$components/ListInput.svelte';
+	import MediaUpload from '$components/MediaUpload.svelte';
 
 	let {
 		question = $bindable(),
@@ -26,54 +28,70 @@
 	);
 
 	const isManual = $derived(isManualType(question.type));
-	const hasTimer = $derived(question.type !== 'slide');
+	const hasTimer = $derived(question.type !== 'slide' && question.type !== 'discussion_board');
+
+	type PartType = MultiPartQuestion['type'];
+	const partTypes: [PartType, string][] = [
+		['multiple_choice', 'Egyszeres választás'],
+		['multiple_select', 'Többszörös választás'],
+		['true_false', 'Igaz / Hamis'],
+		['fill_in_the_blank', 'Lyukas szöveg'],
+		['math_response', 'Matematikai válasz']
+	];
 
 	function changeType(event: Event) {
 		const t = (event.currentTarget as HTMLSelectElement).value as QuestionType;
 		question.type = t;
 		question.metadata = defaultMetadata(t);
-		if (t === 'true_false') {
-			question.options = ['Igaz', 'Hamis'];
-			question.correct_answers = [0];
-			question.points = 1000;
-		} else if (t === 'multiple_choice' || t === 'multiple_select') {
-			if (question.options.length < 2) question.options = ['', '', '', ''];
-			question.correct_answers = [Math.min(correctIndexes[0] ?? 0, question.options.length - 1)];
-			if (question.points === 0) question.points = 1000;
-		} else if (t === 'poll') {
-			if (question.options.length < 2) question.options = ['', '', '', ''];
-			question.correct_answers = [];
-			question.points = 0;
-		} else if (t === 'fill_in_the_blank') {
-			question.options = [];
-			question.correct_answers = [''];
-			question.points = 1000;
-		} else if (t === 'reorder') {
-			question.options = ['', '', ''];
-			question.correct_answers = [];
-			question.points = 1000;
-		} else if (t === 'slide') {
-			question.options = [];
-			question.correct_answers = [];
-			question.points = 0;
-		} else if (t === 'open_ended' || t === 'drag_and_drop') {
-			question.options = [];
-			question.correct_answers = [];
-			if (question.points === 0) question.points = 1000;
-		} else if (t === 'match') {
-			question.options = [];
-			question.correct_answers = [];
-			if (question.points === 0) question.points = 1000;
-		} else {
-			// hotspot, draw, audio_response, video_response
-			question.options = [];
-			question.correct_answers = [];
-			if (question.points === 0) question.points = 1000;
+		const scoredPoints = question.points === 0 ? 1000 : question.points;
+		switch (t) {
+			case 'true_false':
+				question.options = ['Igaz', 'Hamis'];
+				question.correct_answers = [0];
+				question.points = 1000;
+				break;
+			case 'multiple_choice':
+			case 'multiple_select':
+				if (question.options.length < 2) question.options = ['', '', '', ''];
+				question.correct_answers = [Math.max(0, Math.min(correctIndexes[0] ?? 0, question.options.length - 1))];
+				question.points = scoredPoints;
+				break;
+			case 'poll':
+				if (question.options.length < 2) question.options = ['', '', '', ''];
+				question.correct_answers = [];
+				question.points = 0;
+				break;
+			case 'fill_in_the_blank':
+			case 'math_response':
+				question.options = [];
+				question.correct_answers = [''];
+				question.points = 1000;
+				break;
+			case 'reorder':
+				question.options = ['', '', ''];
+				question.correct_answers = [];
+				question.points = 1000;
+				break;
+			case 'slide':
+			case 'discussion_board':
+				question.options = [];
+				question.correct_answers = [];
+				question.points = 0;
+				break;
+			case 'hot_text':
+				question.options = ['', '', '', ''];
+				question.correct_answers = [];
+				question.points = scoredPoints;
+				break;
+			default:
+				question.options = [];
+				question.correct_answers = [];
+				question.points = scoredPoints;
 		}
 	}
 
 	function addOption() {
-		if (question.options.length < 6) question.options.push('');
+		if (question.options.length < (question.type === 'hot_text' ? 20 : 6)) question.options.push('');
 	}
 
 	function removeOption(i: number) {
@@ -195,6 +213,136 @@
 		if (!question.metadata.target_zone) question.metadata.target_zone = { x: 50, y: 50, radius: 10 };
 		return question.metadata.target_zone;
 	}
+
+	/* ---- graphing ---- */
+	function graphType(): 'point' | 'linear' | 'quadratic' | 'exponential' {
+		const t = question.metadata.graph_type;
+		return t === 'linear' || t === 'quadratic' || t === 'exponential' ? t : 'point';
+	}
+	function graphPoints(): { x: number; y: number }[] {
+		if (!Array.isArray(question.metadata.correct_points)) question.metadata.correct_points = [{ x: 1, y: 1 }];
+		return question.metadata.correct_points;
+	}
+	function graphNeed(t: string): number {
+		return t === 'linear' ? 2 : t === 'quadratic' ? 3 : t === 'exponential' ? 2 : 1;
+	}
+	function setGraphType(t: 'point' | 'linear' | 'quadratic' | 'exponential') {
+		question.metadata.graph_type = t;
+		const pts = graphPoints();
+		const need = graphNeed(t);
+		while (pts.length < need) pts.push({ x: pts.length, y: 1 });
+		if (pts.length > need) pts.length = need;
+	}
+	function addGraphPoint() {
+		const pts = graphPoints();
+		if (pts.length < 5) pts.push({ x: 0, y: 0 });
+	}
+	function removeGraphPoint(i: number) {
+		const pts = graphPoints();
+		if (pts.length > 1) pts.splice(i, 1);
+	}
+
+	/* ---- categorize ---- */
+	function catGroups(): string[] {
+		if (!Array.isArray(question.metadata.groups) || question.metadata.groups.length < 2) question.metadata.groups = ['Első csoport', 'Második csoport'];
+		return question.metadata.groups;
+	}
+	function catItems(): { text: string; group: number }[] {
+		if (!Array.isArray(question.metadata.items)) question.metadata.items = [{ text: '', group: 0 }, { text: '', group: 1 }];
+		return question.metadata.items as { text: string; group: number }[];
+	}
+	function addCatGroup() {
+		const g = catGroups();
+		if (g.length < 4) g.push('Csoport ' + (g.length + 1));
+	}
+	function removeCatGroup(i: number) {
+		const g = catGroups();
+		if (g.length <= 2) return;
+		g.splice(i, 1);
+		catItems().forEach((it) => {
+			if (it.group === i) it.group = 0;
+			else if (it.group > i) it.group--;
+		});
+	}
+	function addCatItem() {
+		const items = catItems();
+		if (items.length < 20) items.push({ text: '', group: 0 });
+	}
+	function removeCatItem(i: number) {
+		const items = catItems();
+		if (items.length > 2) items.splice(i, 1);
+	}
+
+	/* ---- drop_down ---- */
+	function ddTemplate(): string {
+		return typeof question.metadata.template === 'string' ? question.metadata.template : '';
+	}
+	function ddBlanks(): { options?: string[]; accepted?: string[] }[] {
+		if (!Array.isArray(question.metadata.dropdown_blanks)) question.metadata.dropdown_blanks = [];
+		return question.metadata.dropdown_blanks;
+	}
+	function syncDdBlanks() {
+		const count = Math.max(0, Math.min(10, (ddTemplate().match(/___/g) ?? []).length));
+		const b = ddBlanks();
+		while (b.length < count) b.push({ options: ['', ''], accepted: [] });
+		if (b.length > count) b.length = count;
+	}
+
+	/* ---- labeling ---- */
+	function labLabels(): { text: string; x: number; y: number }[] {
+		if (!Array.isArray(question.metadata.labels)) question.metadata.labels = [];
+		return question.metadata.labels;
+	}
+	function addLabLabel() {
+		const l = labLabels();
+		if (l.length < 10) l.push({ text: '', x: 50, y: 50 });
+	}
+	function removeLabLabel(i: number) {
+		const l = labLabels();
+		if (l.length > 2) l.splice(i, 1);
+	}
+
+	/* ---- multi_part ---- */
+	function mpParts(): MultiPartQuestion[] {
+		if (!Array.isArray(question.metadata.parts)) question.metadata.parts = [];
+		return question.metadata.parts;
+	}
+	function addMpPart() {
+		const p = mpParts();
+		if (p.length < 5) p.push({ type: 'multiple_choice', question_text: '', options: ['', '', '', ''], correct_answers: [0], metadata: {} });
+	}
+	function removeMpPart(i: number) {
+		const p = mpParts();
+		if (p.length > 2) p.splice(i, 1);
+	}
+	function setMpPartType(i: number, t: PartType) {
+		const part = mpParts()[i];
+		part.type = t;
+		part.metadata = {};
+		if (t === 'true_false') {
+			part.options = ['Igaz', 'Hamis'];
+			part.correct_answers = [0];
+		} else if (t === 'multiple_choice' || t === 'multiple_select') {
+			part.options = part.options.length >= 2 ? part.options : ['', '', '', ''];
+			part.correct_answers = t === 'multiple_choice' ? [0] : [];
+		} else {
+			part.options = [];
+			part.correct_answers = [''];
+		}
+	}
+	function setMpOptions(i: number, items: string[]) {
+		mpParts()[i].options = items;
+	}
+	function mpCorrectIndexes(part: MultiPartQuestion): number[] {
+		return (part.correct_answers ?? []).filter((v): v is number => typeof v === 'number');
+	}
+	function toggleMpCorrect(partIndex: number, optionIndex: number) {
+		const part = mpParts()[partIndex];
+		const set = new Set(mpCorrectIndexes(part));
+		if (set.has(optionIndex)) set.delete(optionIndex);
+		else set.add(optionIndex);
+		part.correct_answers = [...set].sort((a, b) => a - b);
+	}
 </script>
 
 <div class="card p-4 sm:p-5">
@@ -235,27 +383,31 @@
 
 	{#if question.type === 'hotspot'}
 		<div class="mt-3">
-			<span class="label">Kép URL (a hotspot kép)</span>
-			<input
-				class="input"
-				type="url"
-				placeholder="https://..."
-				value={question.metadata.image_url ?? ''}
-				oninput={(e) => (question.metadata.image_url = e.currentTarget.value)}
+			<span class="label">Hotspot kép</span>
+			<MediaUpload
+				value={String(question.metadata.image_url ?? '')}
+				onchange={(url) => (question.metadata.image_url = url)}
+				kind="image"
+				label="Hotspot kép feltöltése"
 			/>
 		</div>
-	{:else}
+	{:else if question.type !== 'labeling'}
 		<div class="mt-3">
-			<span class="label">{question.type === 'slide' ? 'Kép vagy videó URL (opcionális)' : 'Kép URL (opcionális)'}</span>
-			<input class="input" type="url" placeholder="https://..." bind:value={question.media_url} />
+			<span class="label">{question.type === 'slide' ? 'Kép vagy videó feltöltése (opcionális)' : 'Kép feltöltése (opcionális)'}</span>
+			<MediaUpload
+				value={question.media_url ?? ''}
+				onchange={(url) => (question.media_url = url)}
+				kind={question.type === 'slide' ? 'any' : 'image'}
+				label={question.type === 'slide' ? 'Kép vagy videó feltöltése' : 'Kép feltöltése'}
+			/>
 		</div>
 	{/if}
 
 	<!-- Válaszlehetőségek -->
-	{#if question.type === 'multiple_choice' || question.type === 'multiple_select' || question.type === 'poll'}
+	{#if question.type === 'multiple_choice' || question.type === 'multiple_select' || question.type === 'poll' || question.type === 'hot_text'}
 		<div class="mt-4">
 			<span class="label">
-				Válaszopciók
+				{question.type === 'hot_text' ? 'Szövegrészek (a játékos ezeket jelölheti ki)' : 'Válaszopciók'}
 				{#if question.type !== 'poll'}
 					<span class="font-normal text-slate-400">— jelöld a helyes választ</span>
 				{/if}
@@ -272,7 +424,7 @@
 								onchange={() => setSingle(i)}
 								aria-label={`${i + 1}. opció helyes`}
 							/>
-						{:else if question.type === 'multiple_select'}
+						{:else if question.type === 'multiple_select' || question.type === 'hot_text'}
 							<input
 								type="checkbox"
 								class="h-5 w-5 accent-emerald-600"
@@ -302,12 +454,12 @@
 					</div>
 				{/each}
 			</div>
-			{#if question.options.length < 6}
+			{#if question.options.length < (question.type === 'hot_text' ? 20 : 6)}
 				<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addOption}>
-					<Plus size={14} /> Opció hozzáadása
+					<Plus size={14} /> {question.type === 'hot_text' ? 'Szövegrész hozzáadása' : 'Opció hozzáadása'}
 				</button>
 			{/if}
-			{#if question.type === 'multiple_select'}
+			{#if question.type === 'multiple_select' || question.type === 'hot_text'}
 				<label class="mt-3 flex items-center gap-2 text-sm text-slate-700">
 					<input
 						type="checkbox"
@@ -512,6 +664,292 @@
 				A játékos a böngészőjében rögzít {question.type === 'audio_response' ? 'hangfelvételt' : 'videófelvételt'} (mikrofon/kamera engedéllyel). A hoszt pontozza.
 			</p>
 		</div>
+	{:else if question.type === 'math_response'}
+		<div class="mt-4">
+			<span class="label">Elfogadott helyes válaszok (szám, tört vagy kifejezés)</span>
+			<div class="space-y-2">
+				{#each question.correct_answers as _, i}
+					<div class="flex items-center gap-2">
+						<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Check size={16} /></span>
+						<input
+							class="input"
+							placeholder="Pl. 3/2 vagy 1.5"
+							value={blankValue(i)}
+							oninput={(e) => {
+								question.correct_answers[i] = e.currentTarget.value;
+							}}
+						/>
+						<button type="button" class="btn-ghost !px-2" onclick={() => removeBlankAnswer(i)} aria-label="Válasz törlése">
+							<X size={16} />
+						</button>
+					</div>
+				{/each}
+			</div>
+			<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addBlankAnswer}>
+				<Plus size={14} /> További helyes válasz
+			</button>
+			<label class="mt-3 flex items-center gap-2 text-sm text-slate-700">
+				<input
+					type="checkbox"
+					class="h-4 w-4 accent-violet-600"
+					checked={question.metadata.equivalence !== false}
+					onchange={(e) => (question.metadata.equivalence = e.currentTarget.checked)}
+				/>
+				Matematikailag egyenértékű alak is elfogadható (pl. 3/2 = 1,5)
+			</label>
+		</div>
+	{:else if question.type === 'graphing'}
+		<div class="mt-4 space-y-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div>
+					<span class="label">Grafikon típusa</span>
+					<select class="input" value={graphType()} onchange={(e) => setGraphType(e.currentTarget.value as 'point' | 'linear' | 'quadratic' | 'exponential')}>
+						<option value="point">Pont megjelölése</option>
+						<option value="linear">Lineáris (2 pont az egyenesen)</option>
+						<option value="quadratic">Másodfokú (3 pont a parabolán)</option>
+						<option value="exponential">Exponenciális (2 pont a görbén)</option>
+					</select>
+				</div>
+				<div>
+					<span class="label">Tartomány (±)</span>
+					<select class="input" value={Number(question.metadata.range ?? 10)} onchange={(e) => (question.metadata.range = Number(e.currentTarget.value))}>
+						<option value={10}>10 egység</option>
+						<option value={20}>20 egység</option>
+					</select>
+				</div>
+			</div>
+			<div>
+				<span class="label">Helyes pontok (x, y) – {graphNeed(graphType())} pont kell</span>
+				<div class="space-y-2">
+					{#each graphPoints() as pt, i}
+						<div class="flex items-center gap-2">
+							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{i + 1}.</span>
+							<input class="input" type="number" step="0.5" placeholder="x" bind:value={pt.x} aria-label={`${i + 1}. pont x`} />
+							<input class="input" type="number" step="0.5" placeholder="y" bind:value={pt.y} aria-label={`${i + 1}. pont y`} />
+							{#if graphType() === 'point' && graphPoints().length > 1}
+								<button type="button" class="btn-ghost !px-2" onclick={() => removeGraphPoint(i)} aria-label="Pont törlése">
+									<X size={16} />
+								</button>
+							{/if}
+						</div>
+					{/each}
+				</div>
+				{#if graphType() === 'point'}
+					<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addGraphPoint} disabled={graphPoints().length >= 5}>
+						<Plus size={14} /> További helyes pont
+					</button>
+					<p class="mt-2 text-xs text-slate-500">Bármelyik megadott pont elfogadott.</p>
+				{/if}
+			</div>
+		</div>
+	{:else if question.type === 'categorize'}
+		<div class="mt-4 space-y-3">
+			<div>
+				<span class="label">Csoportok (2–4)</span>
+				<div class="space-y-2">
+					{#each catGroups() as _, gi}
+						<div class="flex items-center gap-2">
+							<input class="input" placeholder="Csoport neve" value={catGroups()[gi]} oninput={(e) => (catGroups()[gi] = e.currentTarget.value)} />
+							<button type="button" class="btn-ghost !px-2" disabled={catGroups().length <= 2} onclick={() => removeCatGroup(gi)} aria-label="Csoport törlése">
+								<X size={16} />
+							</button>
+						</div>
+					{/each}
+				</div>
+				{#if catGroups().length < 4}
+					<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addCatGroup}><Plus size={14} /> Csoport hozzáadása</button>
+				{/if}
+			</div>
+			<div>
+				<span class="label">Elemek és a hozzájuk tartozó csoport</span>
+				<div class="space-y-2">
+					{#each catItems() as item, i}
+						<div class="flex flex-wrap items-center gap-2">
+							<input class="input min-w-0 flex-1 basis-40" placeholder="Elem szövege" bind:value={item.text} />
+							<select class="input !w-auto" bind:value={item.group}>
+								{#each catGroups() as g, gi}
+									<option value={gi}>{g}</option>
+								{/each}
+							</select>
+							<button type="button" class="btn-ghost !px-2" disabled={catItems().length <= 2} onclick={() => removeCatItem(i)} aria-label="Elem törlése">
+								<X size={16} />
+							</button>
+						</div>
+					{/each}
+				</div>
+				{#if catItems().length < 20}
+					<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addCatItem}><Plus size={14} /> Elem hozzáadása</button>
+				{/if}
+			</div>
+			<label class="flex items-center gap-2 text-sm text-slate-700">
+				<input type="checkbox" class="h-4 w-4 accent-violet-600" checked={question.metadata.partial_scoring !== false} onchange={(e) => (question.metadata.partial_scoring = e.currentTarget.checked)} />
+				Részpontszám a helyesen csoportosított elemekért
+			</label>
+		</div>
+	{:else if question.type === 'drop_down'}
+		<div class="mt-4 space-y-3">
+			<div>
+				<span class="label">Mondat / szöveg ___ helyekkel</span>
+				<textarea
+					class="input min-h-16"
+					rows="2"
+					placeholder="Pl. A ___ Magyarország fővárosa."
+					value={ddTemplate()}
+					oninput={(e) => {
+						question.metadata.template = e.currentTarget.value;
+						syncDdBlanks();
+					}}
+				></textarea>
+			</div>
+			{#each ddBlanks() as _, i}
+				<div class="rounded-xl border border-slate-100 p-3">
+					<p class="text-sm font-semibold text-slate-700">{i + 1}. hely</p>
+					<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+						<div>
+							<span class="label">Opciók (vesszővel)</span>
+							<ListInput
+								value={ddBlanks()[i].options ?? []}
+								onchange={(items) => (ddBlanks()[i].options = items)}
+								placeholder="Pl. fővárosa, megyéje"
+							/>
+						</div>
+						<div>
+							<span class="label">Helyes válasz(ok) (vesszővel)</span>
+							<ListInput
+								value={ddBlanks()[i].accepted ?? []}
+								onchange={(items) => (ddBlanks()[i].accepted = items)}
+								placeholder="Pl. fővárosa"
+							/>
+						</div>
+					</div>
+				</div>
+			{/each}
+		</div>
+	{:else if question.type === 'labeling'}
+		<div class="mt-4 space-y-3">
+			<div>
+				<span class="label">Feliratozandó kép</span>
+				<MediaUpload
+					value={String(question.metadata.image_url ?? '')}
+					onchange={(url) => (question.metadata.image_url = url)}
+					kind="image"
+					label="Feliratozandó kép feltöltése"
+				/>
+			</div>
+			<div>
+				<span class="label">Címkék és helyük a képen (2–10)</span>
+				<div class="space-y-2">
+					{#each labLabels() as _, i}
+						<div class="flex flex-wrap items-center gap-2">
+							<input class="input min-w-0 flex-1 basis-32" placeholder="Címke szövege" value={labLabels()[i].text} oninput={(e) => (labLabels()[i].text = e.currentTarget.value)} />
+							<input class="input !w-20" type="number" min="0" max="100" step="0.5" value={labLabels()[i].x} oninput={(e) => (labLabels()[i].x = Number(e.currentTarget.value))} aria-label={`${i + 1}. címke X %`} />
+							<input class="input !w-20" type="number" min="0" max="100" step="0.5" value={labLabels()[i].y} oninput={(e) => (labLabels()[i].y = Number(e.currentTarget.value))} aria-label={`${i + 1}. címke Y %`} />
+							<button type="button" class="btn-ghost !px-2" disabled={labLabels().length <= 2} onclick={() => removeLabLabel(i)} aria-label="Címke törlése">
+								<X size={16} />
+							</button>
+						</div>
+					{/each}
+				</div>
+				{#if labLabels().length < 10}
+					<button type="button" class="btn-secondary mt-2 !py-1.5 !text-xs" onclick={addLabLabel}><Plus size={14} /> Címke hozzáadása</button>
+				{/if}
+				<p class="mt-2 text-xs text-slate-500">X: balról jobbra, Y: felülről lefelé, a kép százalékában.</p>
+			</div>
+			<div>
+				<span class="label">További zavaró címkék (opcionális, vesszővel)</span>
+				<ListInput
+					value={Array.isArray(question.metadata.extra_choices) ? (question.metadata.extra_choices as string[]) : []}
+					onchange={(items) => (question.metadata.extra_choices = items)}
+					placeholder="Pl. Fül, Szem"
+				/>
+			</div>
+		</div>
+	{:else if question.type === 'discussion_board'}
+		<div class="mt-4 space-y-3">
+			<p class="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+				A játékosok szöveges bejegyzést írnak a táblára, lájkolhatják és hozzászólhatnak egymás bejegyzéseihez. Nincs automatikus pontozás.
+			</p>
+			<label class="flex items-center gap-2 text-sm text-slate-700">
+				<input type="checkbox" class="h-4 w-4 accent-violet-600" checked={question.metadata.allow_multiple_posts !== false} onchange={(e) => (question.metadata.allow_multiple_posts = e.currentTarget.checked)} />
+				Egy játékos több bejegyzést is írhat
+			</label>
+			<label class="flex items-center gap-2 text-sm text-slate-700">
+				<input type="checkbox" class="h-4 w-4 accent-violet-600" checked={question.metadata.allow_comments !== false} onchange={(e) => (question.metadata.allow_comments = e.currentTarget.checked)} />
+				Hozzászólások engedélyezése
+			</label>
+		</div>
+	{:else if question.type === 'multi_part'}
+		<div class="mt-4 space-y-3">
+			<div>
+				<span class="label">Pontozás</span>
+				<select class="input" value={question.metadata.scoring ?? 'separate'} onchange={(e) => (question.metadata.scoring = e.currentTarget.value as 'separate' | 'sequential' | 'all_or_nothing')}>
+					<option value="separate">Részenként külön (arányos pont)</option>
+					<option value="sequential">Sorban (csak ha az előző rész jó)</option>
+					<option value="all_or_nothing">Mindent vagy semmit</option>
+				</select>
+			</div>
+			{#each mpParts() as part, i}
+				<div class="rounded-xl border border-slate-100 p-3">
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-xs font-bold text-white">{String.fromCharCode(65 + i)}</span>
+						<select class="input !w-auto" value={part.type} onchange={(e) => setMpPartType(i, e.currentTarget.value as PartType)}>
+							{#each partTypes as [value, label]}
+								<option value={value}>{label}</option>
+							{/each}
+						</select>
+						<button type="button" class="btn-ghost !ml-auto !px-2" disabled={mpParts().length <= 2} onclick={() => removeMpPart(i)} aria-label="Rész törlése">
+							<X size={16} />
+						</button>
+					</div>
+					<input class="input mt-2" placeholder="A rész kérdése" bind:value={part.question_text} />
+					{#if part.type === 'multiple_choice' || part.type === 'multiple_select' || part.type === 'true_false'}
+						<div class="mt-2 space-y-2">
+							<ListInput
+								value={part.options}
+								onchange={(items) => setMpOptions(i, items)}
+								placeholder="Opciók vesszővel (pl. Igaz, Hamis)"
+								disabled={part.type === 'true_false'}
+							/>
+							{#if part.type === 'true_false' || part.type === 'multiple_choice'}
+								<select
+									class="input"
+									value={typeof part.correct_answers?.[0] === 'number' ? Number(part.correct_answers[0]) : 0}
+									onchange={(e) => (part.correct_answers = [Number(e.currentTarget.value)])}
+									aria-label={`${String.fromCharCode(65 + i)}. rész helyes válasza`}
+								>
+									{#if part.type === 'true_false'}
+										<option value={0}>Igaz</option>
+										<option value={1}>Hamis</option>
+									{:else}
+										{#each part.options as opt, oi}
+											<option value={oi}>{oi + 1}. {opt || `Opció ${oi + 1}`}</option>
+										{/each}
+									{/if}
+								</select>
+							{:else}
+								<div class="flex flex-wrap gap-2">
+									{#each part.options as opt, oi}
+										<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+											<input type="checkbox" class="h-4 w-4 accent-violet-600" checked={mpCorrectIndexes(part).includes(oi)} onchange={() => toggleMpCorrect(i, oi)} />
+											{oi + 1}. {opt || `Opció ${oi + 1}`}
+										</label>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{:else}
+						<ListInput
+							value={(part.correct_answers ?? []).map(String)}
+							onchange={(items) => (part.correct_answers = items)}
+							placeholder={part.type === 'math_response' ? 'Elfogadott válaszok vesszővel (pl. 3/2, 1.5)' : 'Elfogadott válaszok vesszővel'}
+						/>
+					{/if}
+				</div>
+			{/each}
+			{#if mpParts().length < 5}
+				<button type="button" class="btn-secondary !py-1.5 !text-xs" onclick={addMpPart}><Plus size={14} /> Rész hozzáadása</button>
+			{/if}
+		</div>
 	{/if}
 
 	<!-- Beállítások -->
@@ -537,7 +975,7 @@
 				min="0"
 				max="10000"
 				step="100"
-				disabled={question.type === 'poll' || question.type === 'slide'}
+				disabled={question.type === 'poll' || question.type === 'slide' || question.type === 'discussion_board'}
 				bind:value={question.points}
 			/>
 			{#if isManual}
@@ -546,7 +984,7 @@
 		</div>
 	</div>
 
-	{#if question.type !== 'slide'}
+	{#if question.type !== 'slide' && question.type !== 'discussion_board'}
 		<div class="mt-3">
 			<span class="label">Válaszmagyarázat (opcionális)</span>
 			<input class="input" placeholder="Miért ez a helyes válasz?" bind:value={question.explanation} />

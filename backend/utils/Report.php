@@ -53,8 +53,7 @@ final class Report
                     $cells['q' . $qid] = null;
                     continue;
                 }
-                $isUnscored = $q['type'] === 'poll' || $q['type'] === 'slide';
-                $isCorrect = $r['is_correct'] === null ? null : ((int) $r['is_correct'] === 1);
+                				$isCorrect = $r['is_correct'] === null ? null : ((int) $r['is_correct'] === 1);
                 $cells['q' . $qid] = [
                     'selected' => json_decode((string) $r['selected_answer_json'], true),
                     'is_correct' => $isCorrect,
@@ -64,7 +63,7 @@ final class Report
                 $qStats[$qid]['answered']++;
                 $answered++;
                 $totalTime += (int) $r['response_time_ms'];
-                if (!$isUnscored && $isCorrect !== null) {
+                				if ($isCorrect !== null) {
                     $scored++;
                     $qStats[$qid]['scored']++;
                     if ($isCorrect === true) {

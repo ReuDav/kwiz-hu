@@ -219,6 +219,108 @@ final class Game
                 $options = [];
                 $publicMeta = ['body' => (string) ($question['explanation'] ?? '')];
                 break;
+            case 'hot_text':
+                $publicMeta = ['partial_scoring' => !array_key_exists('partial_scoring', $meta) || !empty($meta['partial_scoring'])];
+                break;
+            case 'math_response':
+                $options = [];
+                $publicMeta = ['equivalence' => !array_key_exists('equivalence', $meta) || !empty($meta['equivalence'])];
+                break;
+            case 'graphing':
+                $options = [];
+                $correctPoints = is_array($meta['correct_points'] ?? null) ? array_values($meta['correct_points']) : [];
+                $publicMeta = [
+                    'graph_type' => (string) ($meta['graph_type'] ?? 'point'),
+                    'range' => (int) ($meta['range'] ?? 10),
+                    'required_points' => (string) ($meta['graph_type'] ?? 'point') === 'point' ? 1 : count($correctPoints),
+                ];
+                break;
+            case 'categorize':
+                $items = is_array($meta['items'] ?? null) ? $meta['items'] : [];
+                $itemTexts = [];
+                foreach ($items as $it) {
+                    if (is_array($it)) {
+                        $itemTexts[] = (string) ($it['text'] ?? '');
+                    }
+                }
+                $options = $itemTexts;
+                $publicMeta = [
+                    'groups' => is_array($meta['groups'] ?? null) ? array_values($meta['groups']) : [],
+                    'items' => $itemTexts,
+                    'partial_scoring' => !array_key_exists('partial_scoring', $meta) || !empty($meta['partial_scoring']),
+                ];
+                break;
+            case 'drop_down':
+                $ddBlanks = is_array($meta['dropdown_blanks'] ?? null) ? array_values($meta['dropdown_blanks']) : [];
+                $publicBlanks = [];
+                foreach ($ddBlanks as $b) {
+                    $publicBlanks[] = ['options' => is_array($b['options'] ?? null) ? array_values($b['options']) : []];
+                }
+                $options = [];
+                $publicMeta = [
+                    'template' => (string) ($meta['template'] ?? ''),
+                    'blank_count' => count($publicBlanks),
+                    'dropdown_blanks' => $publicBlanks,
+                ];
+                break;
+            case 'labeling':
+                $labels = is_array($meta['labels'] ?? null) ? array_values($meta['labels']) : [];
+                $pins = [];
+                foreach ($labels as $l) {
+                    if (is_array($l)) {
+                        $pins[] = ['x' => (float) ($l['x'] ?? 50), 'y' => (float) ($l['y'] ?? 50)];
+                    }
+                }
+                $pool = array_values(array_map('strval', (array) ($question['options'] ?? [])));
+                $order = self::shuffleOrder(count($pool), (int) $question['id'] + 53);
+                $options = array_map(static fn (int $i): string => (string) ($pool[$i] ?? ''), $order);
+                $publicMeta = [
+                    'image_url' => (string) ($meta['image_url'] ?? ($question['media_url'] ?? '')),
+                    'pins' => $pins,
+                    'pin_count' => count($pins),
+                ];
+                break;
+            case 'discussion_board':
+                $options = [];
+                $publicMeta = [
+                    'allow_comments' => !array_key_exists('allow_comments', $meta) || !empty($meta['allow_comments']),
+                    'allow_multiple_posts' => !array_key_exists('allow_multiple_posts', $meta) || !empty($meta['allow_multiple_posts']),
+                ];
+                break;
+            case 'multi_part':
+                $options = [];
+                $rawParts = is_array($meta['parts'] ?? null) ? array_values($meta['parts']) : [];
+                $publicParts = [];
+                foreach ($rawParts as $part) {
+                    if (!is_array($part)) {
+                        continue;
+                    }
+                    $ptype = (string) ($part['type'] ?? 'multiple_choice');
+                    $pmeta = is_array($part['metadata'] ?? null) ? $part['metadata'] : [];
+                    $pub = [];
+                    if ($ptype === 'multiple_select') {
+                        $pub = ['partial_scoring' => !empty($pmeta['partial_scoring'])];
+                    } elseif ($ptype === 'fill_in_the_blank') {
+                        $pub = [
+                            'case_sensitive' => !empty($pmeta['case_sensitive']),
+                            'trim_whitespace' => !array_key_exists('trim_whitespace', $pmeta) || !empty($pmeta['trim_whitespace']),
+                        ];
+                    } elseif ($ptype === 'math_response') {
+                        $pub = ['equivalence' => !array_key_exists('equivalence', $pmeta) || !empty($pmeta['equivalence'])];
+                    }
+                    $publicParts[] = [
+                        'type' => $ptype,
+                        'question_text' => (string) ($part['question_text'] ?? ''),
+                        'options' => array_values((array) ($part['options'] ?? [])),
+                        'metadata' => $pub === [] ? new stdClass() : $pub,
+                    ];
+                }
+                $publicMeta = [
+                    'scoring' => (string) ($meta['scoring'] ?? 'separate'),
+                    'part_count' => count($publicParts),
+                    'parts' => $publicParts,
+                ];
+                break;
         }
 
         return [
@@ -246,8 +348,138 @@ final class Game
         $optionCount = count($options);
         $meta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
 
-        if ($type === 'slide') {
+        if ($type === 'slide' || $type === 'discussion_board') {
             return 'seen';
+        }
+
+        if ($type === 'math_response') {
+            if (!is_string($selected) && !is_int($selected) && !is_float($selected)) {
+                throw new InvalidArgumentException('Adj meg egy matematikai választ.');
+            }
+            $text = clean_text((string) $selected, 200);
+            if ($text === '') {
+                throw new InvalidArgumentException('A válasz nem lehet üres.');
+            }
+            return $text;
+        }
+
+        if ($type === 'graphing') {
+            if (!is_array($selected) || !isset($selected['points']) || !is_array($selected['points'])) {
+                throw new InvalidArgumentException('Jelölj pontokat a grafikonon.');
+            }
+            $range = (int) ($meta['range'] ?? 10);
+            $graphType = (string) ($meta['graph_type'] ?? 'point');
+            $expected = match ($graphType) {
+                'linear' => 2,
+                'quadratic' => 3,
+                'exponential' => 2,
+                default => 1,
+            };
+            $points = [];
+            foreach ($selected['points'] as $pt) {
+                if (!is_array($pt) || !isset($pt['x'], $pt['y'])) {
+                    throw new InvalidArgumentException('Hibás pont.');
+                }
+                $px = (float) $pt['x'];
+                $py = (float) $pt['y'];
+                if (!is_finite($px) || !is_finite($py) || abs($px) > $range || abs($py) > $range) {
+                    throw new InvalidArgumentException('A pont a grafikon tartományán kívül van.');
+                }
+                $points[] = ['x' => round($px, 2), 'y' => round($py, 2)];
+            }
+            if (count($points) !== $expected) {
+                throw new InvalidArgumentException("Ehhez a kérdéshez {$expected} pontot kell megjelölni.");
+            }
+            return ['points' => $points];
+        }
+
+        if ($type === 'categorize') {
+            $items = is_array($meta['items'] ?? null) ? array_values($meta['items']) : [];
+            $groups = is_array($meta['groups'] ?? null) ? array_values($meta['groups']) : [];
+            if (!is_array($selected) || count($selected) !== count($items)) {
+                throw new InvalidArgumentException('Sorolj be minden elemet valamelyik csoportba.');
+            }
+            $out = [];
+            foreach ($selected as $val) {
+                if (!is_int($val) && !(is_string($val) && ctype_digit($val))) {
+                    throw new InvalidArgumentException('Hibás csoport.');
+                }
+                $g = (int) $val;
+                if ($g < 0 || $g >= count($groups)) {
+                    throw new InvalidArgumentException('Érvénytelen csoport.');
+                }
+                $out[] = $g;
+            }
+            return $out;
+        }
+
+        		if ($type === 'drop_down') {
+			$blanks = is_array($meta['dropdown_blanks'] ?? null) ? array_values($meta['dropdown_blanks']) : [];
+			$values = is_array($selected) ? array_values($selected) : [];
+			if (count($values) !== count($blanks)) {
+				throw new InvalidArgumentException('Töltsd ki az összes helyet.');
+			}
+			$out = [];
+			foreach ($values as $i => $val) {
+				$val = clean_text((string) $val, 200);
+				$options = is_array($blanks[$i]['options'] ?? null) ? $blanks[$i]['options'] : [];
+                $match = null;
+                foreach ($options as $opt) {
+                    if (mb_strtolower((string) $opt) === mb_strtolower($val)) {
+                        $match = (string) $opt;
+                        break;
+                    }
+                }
+                if ($match === null) {
+                    throw new InvalidArgumentException('Érvénytelen választás egy helyen.');
+                }
+                $out[] = $match;
+            }
+            return $out;
+        }
+
+        if ($type === 'labeling') {
+            $labels = is_array($meta['labels'] ?? null) ? array_values($meta['labels']) : [];
+            $pool = array_values(array_map('strval', (array) ($question['options'] ?? [])));
+            if (!is_array($selected) || count($selected) !== count($labels)) {
+                throw new InvalidArgumentException('Tegyél fel minden pontra címkét.');
+            }
+            $out = [];
+            foreach ($selected as $val) {
+                $val = clean_text((string) $val, 100);
+                $ok = false;
+                foreach ($pool as $p) {
+                    if (mb_strtolower($p) === mb_strtolower($val)) {
+                        $val = $p;
+                        $ok = true;
+                        break;
+                    }
+                }
+                if (!$ok) {
+                    throw new InvalidArgumentException('Érvénytelen címke.');
+                }
+                $out[] = $val;
+            }
+            if (count(array_unique(array_map('mb_strtolower', $out))) !== count($out)) {
+                throw new InvalidArgumentException('Minden címke csak egyszer használható.');
+            }
+            return $out;
+        }
+
+        if ($type === 'multi_part') {
+            $parts = is_array($meta['parts'] ?? null) ? array_values($meta['parts']) : [];
+            if (!is_array($selected) || count($selected) !== count($parts)) {
+                throw new InvalidArgumentException('Válaszolj minden részre.');
+            }
+            $out = [];
+            			foreach ($parts as $i => $part) {
+				try {
+					$out[] = self::normalizeAnswer(self::partQuestion($part), $selected[$i] ?? null);
+				} catch (InvalidArgumentException $e) {
+					throw new InvalidArgumentException('Rész ' . ($i + 1) . ': ' . $e->getMessage());
+				}
+			}
+            return $out;
         }
 
         if ($type === 'fill_in_the_blank') {
@@ -272,7 +504,7 @@ final class Game
             return $text;
         }
 
-        if ($type === 'multiple_select') {
+        if ($type === 'multiple_select' || $type === 'hot_text') {
             if (!is_array($selected)) {
                 throw new InvalidArgumentException('Hibás válaszformátum.');
             }
@@ -424,7 +656,7 @@ final class Game
             return in_array((int) $selected, array_map('intval', $correct), true);
         }
 
-        if ($type === 'multiple_select') {
+        if ($type === 'multiple_select' || $type === 'hot_text') {
             $sel = array_values(array_unique(array_map('intval', (array) $selected)));
             $cor = array_values(array_unique(array_map('intval', $correct)));
             sort($sel);
@@ -504,6 +736,85 @@ final class Game
             return $dist <= $zr;
         }
 
+        if ($type === 'math_response') {
+            $given = trim((string) $selected);
+            $equivalence = !array_key_exists('equivalence', $meta) || !empty($meta['equivalence']);
+            foreach ($correct as $answer) {
+                $answer = trim((string) $answer);
+                if ($answer === '') {
+                    continue;
+                }
+                if ($given === $answer) {
+                    return true;
+                }
+                if ($equivalence && self::mathEquivalent($given, $answer)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if ($type === 'graphing') {
+            return self::isGraphCorrect($meta, $selected);
+        }
+
+        if ($type === 'categorize') {
+            $expected = array_map('intval', (array) $correct);
+            $given = array_map('intval', (array) $selected);
+            return $given === $expected;
+        }
+
+        if ($type === 'drop_down') {
+            $blanks = is_array($meta['dropdown_blanks'] ?? null) ? array_values($meta['dropdown_blanks']) : [];
+            $given = array_values((array) $selected);
+            if (count($given) !== count($blanks)) {
+                return false;
+            }
+            foreach ($blanks as $i => $blank) {
+                $chosen = mb_strtolower(trim((string) ($given[$i] ?? '')));
+                $ok = false;
+                foreach ((array) ($blank['accepted'] ?? []) as $acc) {
+                    if (mb_strtolower(trim((string) $acc)) === $chosen) {
+                        $ok = true;
+                        break;
+                    }
+                }
+                if (!$ok) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        if ($type === 'labeling') {
+            $labels = is_array($meta['labels'] ?? null) ? array_values($meta['labels']) : [];
+            $given = array_values((array) $selected);
+            if (count($given) !== count($labels)) {
+                return false;
+            }
+            foreach ($labels as $i => $label) {
+                $expected = mb_strtolower(trim((string) ($label['text'] ?? '')));
+                $chosen = mb_strtolower(trim((string) ($given[$i] ?? '')));
+                if ($expected !== $chosen) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        if ($type === 'multi_part') {
+            $parts = is_array($meta['parts'] ?? null) ? array_values($meta['parts']) : [];
+            if (!is_array($selected) || count($selected) !== count($parts)) {
+                return false;
+            }
+            			foreach ($parts as $i => $part) {
+				if (self::isCorrect(self::partQuestion($part), $selected[$i] ?? null) !== true) {
+					return false;
+				}
+			}
+            return true;
+        }
+
         return false;
     }
 
@@ -559,5 +870,460 @@ final class Game
             return null;
         }
         return $use;
+    }
+
+    	/** Egy többrészes kérdés alterületének kérdésformája az értékeléshez. */
+	private static function partQuestion(mixed $part): array
+	{
+		$part = is_array($part) ? $part : [];
+		return [
+			'type' => $part['type'] ?? 'multiple_choice',
+			'options' => $part['options'] ?? [],
+			'correct_answers' => $part['correct_answers'] ?? [],
+			'metadata' => is_array($part['metadata'] ?? null) ? $part['metadata'] : [],
+		];
+	}
+
+	/** Többrészes kérdés részaránya (0..1) a pontozási mód szerint. */
+	public static function multiPartRatio(array $question, mixed $selected): float
+	{
+		$meta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
+		$parts = is_array($meta['parts'] ?? null) ? array_values($meta['parts']) : [];
+		if ($parts === [] || !is_array($selected)) {
+			return 0.0;
+		}
+		$flags = [];
+		foreach ($parts as $i => $part) {
+			$flags[] = array_key_exists($i, $selected) && self::isCorrect(self::partQuestion($part), $selected[$i]) === true;
+		}
+		$n = count($parts);
+		$scoring = (string) ($meta['scoring'] ?? 'separate');
+		if ($scoring === 'all_or_nothing') {
+			return !in_array(false, $flags, true) ? 1.0 : 0.0;
+		}
+		if ($scoring === 'sequential') {
+			$ok = 0;
+			foreach ($flags as $f) {
+				if (!$f) {
+					break;
+				}
+				$ok++;
+			}
+			return $ok / $n;
+		}
+		return count(array_filter($flags)) / $n;
+	}
+
+    /* ------------------------------------------------------------------
+     * Matematikai egyenértékűség
+     * ---------------------------------------------------------------- */
+
+    private static function normalizeMath(string $expr): string
+    {
+        $expr = trim($expr);
+        $expr = str_replace(['×', '·', '∙'], '*', $expr);
+        $expr = str_replace(['÷'], '/', $expr);
+        $expr = str_replace(['−', '–', '—'], '-', $expr);
+        $expr = str_replace(['²', '³', '⁴'], ['^2', '^3', '^4'], $expr);
+        $expr = str_replace(',', '.', $expr);
+        $expr = preg_replace('/\s+/', '', $expr) ?? $expr;
+        return mb_strtolower($expr);
+    }
+
+    /** @return list<array{0:string,1:mixed}>|null */
+    private static function mathTokens(string $s): ?array
+    {
+        $tokens = [];
+        $len = strlen($s);
+        $i = 0;
+        $prev = null;
+        while ($i < $len) {
+            $c = $s[$i];
+            if (ctype_digit($c) || $c === '.') {
+                if (!preg_match('/\G(?:\d+(?:\.\d+)?|\.\d+)/', $s, $m, 0, $i)) {
+                    return null;
+                }
+                $tokens[] = ['num', (float) $m[0]];
+                $i += strlen($m[0]);
+                $prev = 'num';
+                continue;
+            }
+            if ($c === 'x') {
+                if ($prev === 'num' || $prev === 'x' || $prev === 'rp') {
+                    $tokens[] = ['op', '*'];
+                }
+                $tokens[] = ['x', 0.0];
+                $i++;
+                $prev = 'x';
+                continue;
+            }
+            if ($c === '(') {
+                if ($prev === 'num' || $prev === 'x' || $prev === 'rp') {
+                    $tokens[] = ['op', '*'];
+                }
+                $tokens[] = ['lp', 0.0];
+                $i++;
+                $prev = 'lp';
+                continue;
+            }
+            if ($c === ')') {
+                $tokens[] = ['rp', 0.0];
+                $i++;
+                $prev = 'rp';
+                continue;
+            }
+            if (strpos('+-*/^', $c) !== false) {
+                $tokens[] = ['op', $c];
+                $i++;
+                $prev = 'op';
+                continue;
+            }
+            return null;
+        }
+        return $tokens;
+    }
+
+    /** @param list<array{0:string,1:mixed}> $t */
+    private static function mathParseExpr(array $t, int &$i, float $x): ?float
+    {
+        $v = self::mathParseTerm($t, $i, $x);
+        if ($v === null) {
+            return null;
+        }
+        while (isset($t[$i]) && $t[$i][0] === 'op' && ($t[$i][1] === '+' || $t[$i][1] === '-')) {
+            $op = $t[$i][1];
+            $i++;
+            $r = self::mathParseTerm($t, $i, $x);
+            if ($r === null) {
+                return null;
+            }
+            $v = $op === '+' ? $v + $r : $v - $r;
+        }
+        return $v;
+    }
+
+    /** @param list<array{0:string,1:mixed}> $t */
+    private static function mathParseTerm(array $t, int &$i, float $x): ?float
+    {
+        $v = self::mathParseUnary($t, $i, $x);
+        if ($v === null) {
+            return null;
+        }
+        while (isset($t[$i]) && $t[$i][0] === 'op' && ($t[$i][1] === '*' || $t[$i][1] === '/')) {
+            $op = $t[$i][1];
+            $i++;
+            $r = self::mathParseUnary($t, $i, $x);
+            if ($r === null) {
+                return null;
+            }
+            if ($op === '/') {
+                if (abs($r) < 1e-12) {
+                    return null;
+                }
+                $v /= $r;
+            } else {
+                $v *= $r;
+            }
+        }
+        return $v;
+    }
+
+    /** @param list<array{0:string,1:mixed}> $t */
+    private static function mathParseUnary(array $t, int &$i, float $x): ?float
+    {
+        if (isset($t[$i]) && $t[$i][0] === 'op' && ($t[$i][1] === '-' || $t[$i][1] === '+')) {
+            $op = $t[$i][1];
+            $i++;
+            $v = self::mathParseUnary($t, $i, $x);
+            if ($v === null) {
+                return null;
+            }
+            return $op === '-' ? -$v : $v;
+        }
+        $base = self::mathParsePrimary($t, $i, $x);
+        if ($base === null) {
+            return null;
+        }
+        if (isset($t[$i]) && $t[$i][0] === 'op' && $t[$i][1] === '^') {
+            $i++;
+            $exp = self::mathParseUnary($t, $i, $x);
+            if ($exp === null) {
+                return null;
+            }
+            if ($base < 0 && abs($exp - round($exp)) > 1e-9) {
+                return null;
+            }
+            if ($base == 0.0 && $exp < 0) {
+                return null;
+            }
+            $pow = $base ** $exp;
+            return is_finite((float) $pow) ? (float) $pow : null;
+        }
+        return $base;
+    }
+
+    /** @param list<array{0:string,1:mixed}> $t */
+    private static function mathParsePrimary(array $t, int &$i, float $x): ?float
+    {
+        if (!isset($t[$i])) {
+            return null;
+        }
+        [$kind, $val] = $t[$i];
+        if ($kind === 'num') {
+            $i++;
+            return (float) $val;
+        }
+        if ($kind === 'x') {
+            $i++;
+            return $x;
+        }
+        if ($kind === 'lp') {
+            $i++;
+            $v = self::mathParseExpr($t, $i, $x);
+            if ($v === null || !isset($t[$i]) || $t[$i][0] !== 'rp') {
+                return null;
+            }
+            $i++;
+            return $v;
+        }
+        return null;
+    }
+
+    private static function evalMath(string $expr, float $x): ?float
+    {
+        $s = self::normalizeMath($expr);
+        if ($s === '' || strlen($s) > 200) {
+            return null;
+        }
+        $tokens = self::mathTokens($s);
+        if ($tokens === null || $tokens === []) {
+            return null;
+        }
+        $i = 0;
+        $value = self::mathParseExpr($tokens, $i, $x);
+        if ($value === null || $i !== count($tokens) || !is_finite($value)) {
+            return null;
+        }
+        return $value;
+    }
+
+    public static function mathEquivalent(string $a, string $b): bool
+    {
+        if (self::normalizeMath($a) === self::normalizeMath($b)) {
+            return true;
+        }
+        $samples = [0.37, 1.23, -0.71, 2.19, 3.41, -1.87, 4.73];
+        $compared = 0;
+        foreach ($samples as $sample) {
+            $va = self::evalMath($a, $sample);
+            if ($va === null) {
+                return false;
+            }
+            $vb = self::evalMath($b, $sample);
+            if ($vb === null) {
+                continue;
+            }
+            $compared++;
+            if (abs($va - $vb) > 1e-6 * max(1.0, abs($va), abs($vb))) {
+                return false;
+            }
+        }
+        return $compared > 0;
+    }
+
+    /* ------------------------------------------------------------------
+     * Grafikon ellenőrzés
+     * ---------------------------------------------------------------- */
+
+    private static function lagrange(array $pts, float $x): ?float
+    {
+        $n = count($pts);
+        $sum = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $term = (float) $pts[$i]['y'];
+            for ($j = 0; $j < $n; $j++) {
+                if ($i === $j) {
+                    continue;
+                }
+                $den = (float) $pts[$i]['x'] - (float) $pts[$j]['x'];
+                if (abs($den) < 1e-9) {
+                    return null;
+                }
+                $term *= ($x - (float) $pts[$j]['x']) / $den;
+            }
+            $sum += $term;
+        }
+        return is_finite($sum) ? $sum : null;
+    }
+
+    public static function isGraphCorrect(array $meta, mixed $selected): bool
+    {
+        if (!is_array($selected) || !isset($selected['points']) || !is_array($selected['points'])) {
+            return false;
+        }
+        $given = [];
+        foreach ($selected['points'] as $p) {
+            if (is_array($p) && isset($p['x'], $p['y'])) {
+                $given[] = ['x' => (float) $p['x'], 'y' => (float) $p['y']];
+            }
+        }
+        $type = (string) ($meta['graph_type'] ?? 'point');
+        $cp = [];
+        foreach ((array) ($meta['correct_points'] ?? []) as $p) {
+            if (is_array($p) && isset($p['x'], $p['y'])) {
+                $cp[] = ['x' => (float) $p['x'], 'y' => (float) $p['y']];
+            }
+        }
+        if ($type === 'point') {
+            if (count($given) !== 1) {
+                return false;
+            }
+            foreach ($cp as $c) {
+                if (abs($given[0]['x'] - $c['x']) <= 0.25 && abs($given[0]['y'] - $c['y']) <= 0.25) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if ($type === 'linear') {
+            if (count($given) !== 2 || count($cp) !== 2) {
+                return false;
+            }
+            if (abs($given[0]['x'] - $given[1]['x']) < 1e-9 && abs($given[0]['y'] - $given[1]['y']) < 1e-9) {
+                return false;
+            }
+            $dx = $cp[1]['x'] - $cp[0]['x'];
+            $dy = $cp[1]['y'] - $cp[0]['y'];
+            $len = sqrt($dx * $dx + $dy * $dy);
+            if ($len < 1e-9) {
+                return false;
+            }
+            foreach ($given as $g) {
+                $dist = abs(($g['x'] - $cp[0]['x']) * $dy - ($g['y'] - $cp[0]['y']) * $dx) / $len;
+                if ($dist > 0.3) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if ($type === 'quadratic') {
+            if (count($given) !== 3 || count($cp) !== 3) {
+                return false;
+            }
+            $xs = array_map(static fn (array $p): float => $p['x'], $given);
+            if (count(array_unique($xs)) !== 3) {
+                return false;
+            }
+            foreach ($given as $g) {
+                $y = self::lagrange($cp, $g['x']);
+                if ($y === null || abs($g['y'] - $y) > 0.35) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if ($type === 'exponential') {
+            if (count($given) !== 2 || count($cp) !== 2) {
+                return false;
+            }
+            $x1 = $cp[0]['x'];
+            $y1 = $cp[0]['y'];
+            $x2 = $cp[1]['x'];
+            $y2 = $cp[1]['y'];
+            if (abs($x1 - $x2) < 1e-9 || $y1 <= 0 || $y2 <= 0) {
+                return false;
+            }
+            $b = pow($y2 / $y1, 1.0 / ($x2 - $x1));
+            if (!is_finite($b) || $b <= 0) {
+                return false;
+            }
+            $a = $y1 / pow($b, $x1);
+            if (abs($given[0]['x'] - $given[1]['x']) < 1e-9) {
+                return false;
+            }
+            foreach ($given as $g) {
+                $expect = $a * pow($b, $g['x']);
+                $tol = max(0.35, 0.05 * abs($expect));
+                if (abs($g['y'] - $expect) > $tol) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Beszélgetőtábla állapota egy játékos nézőpontjából.
+     *
+     * @param array<string, mixed> $meta
+     * @return array<string, mixed>
+     */
+    public static function discussionBoard(PDO $db, int $sessionId, int $questionId, int $participantId, array $meta): array
+    {
+        $settings = [
+            'allow_comments' => !array_key_exists('allow_comments', $meta) || !empty($meta['allow_comments']),
+            'allow_multiple_posts' => !array_key_exists('allow_multiple_posts', $meta) || !empty($meta['allow_multiple_posts']),
+        ];
+        $stmt = $db->prepare(
+            'SELECT dp.id, dp.body, dp.participant_id, dp.created_at, p.nickname, p.avatar,
+                    (SELECT COUNT(*) FROM discussion_likes dl WHERE dl.post_id = dp.id) AS likes,
+                    (SELECT COUNT(*) FROM discussion_likes dl2 WHERE dl2.post_id = dp.id AND dl2.participant_id = ?) AS liked_by_me
+             FROM discussion_posts dp
+             JOIN participants p ON p.id = dp.participant_id
+             WHERE dp.session_id = ? AND dp.question_id = ?
+             ORDER BY dp.created_at ASC, dp.id ASC'
+        );
+        $stmt->execute([$participantId, $sessionId, $questionId]);
+        $posts = [];
+        $myCount = 0;
+        foreach ($stmt->fetchAll() as $row) {
+            $pid = (int) $row['id'];
+            $isMine = (int) $row['participant_id'] === $participantId;
+            if ($isMine) {
+                $myCount++;
+            }
+            $posts[$pid] = [
+                'id' => $pid,
+                'nickname' => (string) $row['nickname'],
+                'avatar' => (string) $row['avatar'],
+                'body' => (string) $row['body'],
+                'created_at' => iso_utc((string) $row['created_at']),
+                'likes' => (int) $row['likes'],
+                'liked_by_me' => ((int) $row['liked_by_me'] > 0),
+                'is_mine' => $isMine,
+                'comments' => [],
+            ];
+        }
+        if ($posts !== []) {
+            $ids = array_keys($posts);
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $cs = $db->prepare(
+                "SELECT dc.id, dc.post_id, dc.body, dc.created_at, p.nickname, p.avatar
+                 FROM discussion_comments dc
+                 JOIN participants p ON p.id = dc.participant_id
+                 WHERE dc.post_id IN ($ph)
+                 ORDER BY dc.created_at ASC, dc.id ASC"
+            );
+            $cs->execute($ids);
+            foreach ($cs->fetchAll() as $c) {
+                $pid = (int) $c['post_id'];
+                if (isset($posts[$pid])) {
+                    $posts[$pid]['comments'][] = [
+                        'id' => (int) $c['id'],
+                        'nickname' => (string) $c['nickname'],
+                        'avatar' => (string) $c['avatar'],
+                        'body' => (string) $c['body'],
+                        'created_at' => iso_utc((string) $c['created_at']),
+                    ];
+                }
+            }
+        }
+        return $settings + [
+            'can_post' => $settings['allow_multiple_posts'] || $myCount === 0,
+            'my_post_count' => $myCount,
+            'total_posts' => count($posts),
+            'posts' => array_values($posts),
+        ];
     }
 }

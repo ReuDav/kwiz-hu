@@ -28,6 +28,19 @@
 	let showAi = $state(false);
 	let showImport = $state(false);
 	let addMenuOpen = $state(false);
+	let addMenuUp = $state(false);
+
+	function toggleAddMenu(event: MouseEvent) {
+		if (addMenuOpen) {
+			addMenuOpen = false;
+			return;
+		}
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const spaceBelow = window.innerHeight - rect.bottom;
+		const spaceAbove = rect.top;
+		addMenuUp = spaceBelow < 460 && spaceAbove > spaceBelow;
+		addMenuOpen = true;
+	}
 
 	const routeId = $derived(page.params.id);
 	const isNew = $derived(routeId === 'new');
@@ -245,11 +258,14 @@
 		</div>
 
 		<div class="relative mt-4">
-			<button type="button" class="btn-secondary w-full !border-dashed !py-4" onclick={() => (addMenuOpen = !addMenuOpen)}>
+			<button type="button" class="btn-secondary w-full !border-dashed !py-4" onclick={toggleAddMenu}>
 				<Plus size={18} /> Új kérdés hozzáadása
 			</button>
 			{#if addMenuOpen}
-				<div class="card absolute left-0 right-0 top-full z-20 mt-2 grid gap-1 p-2 sm:grid-cols-2">
+				<div
+					class="menu-pop card absolute left-0 right-0 z-20 grid max-h-[60vh] gap-1 overflow-y-auto p-2 sm:grid-cols-2 {addMenuUp ? 'bottom-full mb-2' : 'top-full mt-2'}"
+					style="transform-origin: {addMenuUp ? 'bottom center' : 'top center'}"
+				>
 					{#each typeMenu as [type, label]}
 						<button
 							type="button"

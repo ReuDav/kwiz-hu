@@ -17,6 +17,21 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 // A konfigurációt előre betöltjük, hogy az első config() hívás is megbízható legyen.
 $GLOBALS['WAYGROUND_CONFIG'] = require __DIR__ . '/config/config.php';
 
+// Konfiguráció ellenőrzése még bármilyen kérés kiszolgálása előtt.
+$configErrors = wayground_config_errors($GLOBALS['WAYGROUND_CONFIG']);
+if ($configErrors !== []) {
+    $configMessage = 'Konfigurációs hiba: ' . implode(' ', $configErrors);
+    error_log('[Wayground API] ' . $configMessage);
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, $configMessage . PHP_EOL);
+        exit(1);
+    }
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'data' => null, 'error' => $configMessage], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (!function_exists('config')) {
     /**
      * Konfigurációs érték lekérése ponttal elválasztott kulccsal (pl. "db.host").
@@ -40,6 +55,8 @@ if (!function_exists('config')) {
 
 require_once __DIR__ . '/utils/Response.php';
 require_once __DIR__ . '/utils/Helpers.php';
+require_once __DIR__ . '/utils/Profanity.php';
+require_once __DIR__ . '/utils/Media.php';
 require_once __DIR__ . '/utils/Request.php';
 require_once __DIR__ . '/config/cors.php';
 require_once __DIR__ . '/config/database.php';

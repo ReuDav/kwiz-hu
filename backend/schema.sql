@@ -11,6 +11,9 @@ USE `wayground`;
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `discussion_likes`;
+DROP TABLE IF EXISTS `discussion_comments`;
+DROP TABLE IF EXISTS `discussion_posts`;
 DROP TABLE IF EXISTS `rate_limits`;
 DROP TABLE IF EXISTS `password_resets`;
 DROP TABLE IF EXISTS `responses`;
@@ -55,7 +58,8 @@ CREATE TABLE `quizzes` (
 
 -- 3. Kérdések
 -- question_type: multiple_choice | multiple_select | true_false | fill_in_the_blank | open_ended |
---   poll | reorder | match | drag_and_drop | hotspot | draw | audio_response | video_response | slide
+--   poll | reorder | match | drag_and_drop | hotspot | draw | audio_response | video_response | slide |
+--   math_response | graphing | hot_text | categorize | drop_down | labeling | discussion_board | multi_part
 -- options_json: ["A", "B", "C"] ; correct_answers_json: [0] / [1,2] / ["válasz"]
 CREATE TABLE `questions` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -65,7 +69,9 @@ CREATE TABLE `questions` (
     'multiple_choice', 'multiple_select', 'true_false',
     'fill_in_the_blank', 'open_ended', 'poll',
     'reorder', 'match', 'drag_and_drop',
-    'hotspot', 'draw', 'audio_response', 'video_response', 'slide'
+    'hotspot', 'draw', 'audio_response', 'video_response', 'slide',
+    'math_response', 'graphing', 'hot_text', 'categorize',
+    'drop_down', 'labeling', 'discussion_board', 'multi_part'
   ) NOT NULL DEFAULT 'multiple_choice',
   `question_text` TEXT NOT NULL,
   `media_url` VARCHAR(500) NULL,
@@ -89,7 +95,7 @@ CREATE TABLE `sessions` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `quiz_id` INT UNSIGNED NOT NULL,
   `host_id` INT UNSIGNED NOT NULL,
-  `join_code` CHAR(6) NOT NULL,
+  `join_code` CHAR(5) NOT NULL,
   `mode` ENUM('live', 'assigned') NOT NULL DEFAULT 'live',
   `pace_type` ENUM('player', 'instructor') NOT NULL DEFAULT 'instructor',
   `status` ENUM('waiting', 'active', 'finished') NOT NULL DEFAULT 'waiting',
@@ -174,4 +180,42 @@ CREATE TABLE `rate_limits` (
   `updated_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_rate_limits_action_identifier` (`action`, `identifier`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9. Discussion Board bejegyzések
+CREATE TABLE `discussion_posts` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `session_id` INT UNSIGNED NOT NULL,
+  `question_id` INT UNSIGNED NOT NULL,
+  `participant_id` INT UNSIGNED NOT NULL,
+  `body` TEXT NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_discussion_posts_session_question` (`session_id`, `question_id`),
+  CONSTRAINT `fk_discussion_posts_session` FOREIGN KEY (`session_id`) REFERENCES `sessions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_discussion_posts_question` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_discussion_posts_participant` FOREIGN KEY (`participant_id`) REFERENCES `participants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 10. Discussion Board hozzászólások
+CREATE TABLE `discussion_comments` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `post_id` INT UNSIGNED NOT NULL,
+  `participant_id` INT UNSIGNED NOT NULL,
+  `body` VARCHAR(500) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_discussion_comments_post` (`post_id`),
+  CONSTRAINT `fk_discussion_comments_post` FOREIGN KEY (`post_id`) REFERENCES `discussion_posts` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_discussion_comments_participant` FOREIGN KEY (`participant_id`) REFERENCES `participants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11. Discussion Board lájkok (egy játékos egy bejegyzést egyszer lájkolhat)
+CREATE TABLE `discussion_likes` (
+  `post_id` INT UNSIGNED NOT NULL,
+  `participant_id` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`post_id`, `participant_id`),
+  CONSTRAINT `fk_discussion_likes_post` FOREIGN KEY (`post_id`) REFERENCES `discussion_posts` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_discussion_likes_participant` FOREIGN KEY (`participant_id`) REFERENCES `participants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

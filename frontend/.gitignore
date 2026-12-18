@@ -7,3 +7,6 @@ build
 vite.config.ts.timestamp-*
 
 .vercel
+
+.vercel
+.env*

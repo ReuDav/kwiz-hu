@@ -18,6 +18,9 @@ if (mb_strlen($password) < 8) {
 if (mb_strlen($name) < 2) {
     Response::error('A név legalább 2 karakter legyen.', 422);
 }
+if (!Profanity::isNameAllowed($name)) {
+    Response::error('Ez a név nem használható. Válassz másikat!', 422);
+}
 
 $db = Database::pdo();
 $stmt = $db->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');

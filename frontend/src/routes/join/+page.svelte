@@ -7,6 +7,7 @@
 	import { saveParticipantToken } from '$lib/participant';
 	import type { Session } from '$lib/types';
 	import { LoaderCircle, ArrowRight, Sparkles } from 'lucide-svelte';
+	import CodeInput from '$components/CodeInput.svelte';
 
 	let joinCode = $state('');
 	let nickname = $state('');
@@ -16,7 +17,7 @@
 
 	onMount(() => {
 		const code = page.url.searchParams.get('code') ?? '';
-		joinCode = code.replace(/\D/g, '').slice(0, 6);
+		joinCode = code.replace(/\D/g, '').slice(0, 5);
 		const savedName = localStorage.getItem('wg_nickname');
 		if (savedName) nickname = savedName;
 		const savedAvatar = localStorage.getItem('wg_avatar');
@@ -26,9 +27,9 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		error = '';
-		const code = joinCode.replace(/\D/g, '');
-		if (code.length !== 6) {
-			error = 'Adj meg egy 6 jegyű belépőkódot.';
+		const code = joinCode;
+		if (code.length !== 5) {
+			error = 'Adj meg egy 5 jegyű belépőkódot.';
 			return;
 		}
 		if (nickname.trim().length < 2) {
@@ -57,23 +58,15 @@
 	<div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
 		<a href="/" class="mb-6 flex items-center justify-center gap-2.5" aria-label="kwiz.hu – főoldal">
 			<span class="flex h-8 w-8 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 sm:h-9 sm:w-9"><Sparkles size={18} /></span>
-			<span class="logo-word text-[1.4rem] text-slate-900 sm:text-[1.55rem]">kwiz<span class="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">.hu</span></span>
+			<span class="logo-word text-[1.4rem] sm:text-[1.55rem]">kwiz<span class="logo-accent">.hu</span></span>
 		</a>
 		<h1 class="text-center text-xl font-extrabold text-slate-900 sm:text-2xl">Csatlakozás játékhoz</h1>
 		<p class="mt-1 text-center text-sm text-slate-500">Írd be a kódot, válassz nevet és avatart.</p>
 
 		<form class="mt-6 space-y-5" onsubmit={submit}>
 			<div>
-				<label class="label" for="code">Belépőkód</label>
-				<input
-					id="code"
-					class="input text-center !text-2xl !font-bold tracking-[0.3em] sm:tracking-[0.4em]"
-					maxlength="6"
-					inputmode="numeric"
-					placeholder="000000"
-					required
-					bind:value={joinCode}
-				/>
+				<span class="label">Belépőkód</span>
+				<CodeInput bind:value={joinCode} label="Belépőkód" />
 			</div>
 
 			<div>
@@ -87,7 +80,7 @@
 					{#each AVATARS as option}
 						<button
 							type="button"
-							class="flex aspect-square items-center justify-center rounded-xl border-2 text-xl transition min-[360px]:text-2xl {avatar === option.key ? 'border-violet-500 bg-violet-50 scale-105' : 'border-slate-200 bg-white hover:border-violet-300'}"
+							class="btn-still flex aspect-square items-center justify-center rounded-xl border-2 text-xl transition min-[360px]:text-2xl {avatar === option.key ? 'border-violet-500 bg-violet-50 scale-105' : 'border-slate-200 bg-white hover:border-violet-300'}"
 							aria-label={option.key}
 							aria-pressed={avatar === option.key}
 							onclick={() => (avatar = option.key)}

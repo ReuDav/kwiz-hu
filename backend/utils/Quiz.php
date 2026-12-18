@@ -26,6 +26,14 @@ final class Quiz
         'audio_response',
         'video_response',
         'slide',
+        'math_response',
+        'graphing',
+        'hot_text',
+        'categorize',
+        'drop_down',
+        'labeling',
+        'discussion_board',
+        'multi_part',
     ];
 
     /** Régi kliens kulcsok -> új típusnevek. */
@@ -35,7 +43,7 @@ final class Quiz
     ];
 
     /** Típusok, amelyeknél nincs automatikus jó/rossz értékelés. */
-    public const UNSCORED_TYPES = ['poll', 'open_ended', 'draw', 'audio_response', 'video_response', 'slide'];
+    public const UNSCORED_TYPES = ['poll', 'open_ended', 'draw', 'audio_response', 'video_response', 'slide', 'discussion_board'];
 
     /** Típusok, amelyeket a hoszt utólag pontoz. */
     public const MANUAL_TYPES = ['open_ended', 'draw', 'audio_response', 'video_response'];
@@ -55,6 +63,14 @@ final class Quiz
         'audio_response' => 'Hangválasz',
         'video_response' => 'Videóválasz',
         'slide' => 'Információs dia',
+        'math_response' => 'Matematikai válasz',
+        'graphing' => 'Grafikon rajzolása',
+        'hot_text' => 'Szövegkiemelés (Hot text)',
+        'categorize' => 'Kategorizálás',
+        'drop_down' => 'Lenyíló választás',
+        'labeling' => 'Kép feliratozása',
+        'discussion_board' => 'Beszélgetőtábla',
+        'multi_part' => 'Többrészes kérdés',
     ];
 
     public static function canonicalType(mixed $raw): ?string
@@ -92,10 +108,10 @@ final class Quiz
             $mediaUrl = null;
         }
 
-        $timeLimit = (int) ($q['time_limit'] ?? 20);
-        if ($timeLimit < 5 || $timeLimit > 900) {
-            throw new InvalidArgumentException("Kérdés #{$number}: az időlimit 5 és 900 másodperc között lehet.");
-        }
+        		$timeLimit = (int) ($q['time_limit'] ?? 20);
+		if ($type !== 'discussion_board' && ($timeLimit < 5 || $timeLimit > 900)) {
+			throw new InvalidArgumentException("Kérdés #{$number}: az időlimit 5 és 900 másodperc között lehet.");
+		}
 
         $points = (int) ($q['points'] ?? 1000);
         if ($points < 0 || $points > 10000) {
@@ -363,6 +379,335 @@ final class Quiz
                     'image_url' => $imageUrl,
                     'target_zone' => ['x' => round($zx, 2), 'y' => round($zy, 2), 'radius' => round($zr, 2)],
                 ];
+                break;
+
+            case 'hot_text':
+                if (count($options) < 2 || count($options) > 20) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: 2 és 20 közötti szövegrész szükséges a szövegkiemeléshez.");
+                }
+                $indexes = [];
+                foreach ($rawCorrect as $idx) {
+                    if (is_int($idx) || (is_string($idx) && ctype_digit($idx))) {
+                        $indexes[] = (int) $idx;
+                    }
+                }
+                $indexes = array_values(array_unique($indexes));
+                sort($indexes);
+                if (count($indexes) < 1) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: jelölj meg legalább egy helyes szövegrészt.");
+                }
+                foreach ($indexes as $idx) {
+                    if ($idx < 0 || $idx >= count($options)) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: a helyes válasz indexe tartományon kívül van.");
+                    }
+                }
+                $correct = $indexes;
+                $metadata = ['partial_scoring' => !array_key_exists('partial_scoring', $rawMeta) || !empty($rawMeta['partial_scoring'])];
+                break;
+
+            case 'math_response':
+                $options = [];
+                $allAccepted = array_merge($rawCorrect, is_array($rawMeta['accepted_answers'] ?? null) ? $rawMeta['accepted_answers'] : []);
+                foreach ($allAccepted as $ans) {
+                    if (is_int($ans) || is_float($ans)) {
+                        $ans = (string) $ans;
+                    }
+                    if (!is_string($ans)) {
+                        continue;
+                    }
+                    $ans = trim($ans);
+                    if ($ans !== '' && mb_strlen($ans) <= 200 && !in_array($ans, $correct, true)) {
+                        $correct[] = $ans;
+                    }
+                }
+                if (count($correct) === 0) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: adj meg legalább egy helyes matematikai választ.");
+                }
+                $correct = array_slice($correct, 0, 10);
+                $metadata = ['equivalence' => !array_key_exists('equivalence', $rawMeta) || !empty($rawMeta['equivalence'])];
+                break;
+
+            case 'graphing':
+                $graphType = strtolower(trim((string) ($rawMeta['graph_type'] ?? 'point')));
+                if (!in_array($graphType, ['point', 'linear', 'quadratic', 'exponential'], true)) {
+                    $graphType = 'point';
+                }
+                $range = (int) ($rawMeta['range'] ?? 10);
+                $range = in_array($range, [10, 20], true) ? $range : 10;
+                $rawPoints = $rawMeta['correct_points'] ?? $rawCorrect;
+                $graphPoints = [];
+                if (is_array($rawPoints)) {
+                    foreach ($rawPoints as $pt) {
+                        if (!is_array($pt) || !isset($pt['x'], $pt['y'])) {
+                            continue;
+                        }
+                        $px = (float) $pt['x'];
+                        $py = (float) $pt['y'];
+                        if (!is_finite($px) || !is_finite($py) || abs($px) > $range || abs($py) > $range) {
+                            continue;
+                        }
+                        $graphPoints[] = ['x' => round($px, 2), 'y' => round($py, 2)];
+                    }
+                }
+                $need = match ($graphType) {
+                    'point' => 1,
+                    'linear' => 2,
+                    'quadratic' => 3,
+                    'exponential' => 2,
+                };
+                if ($graphType === 'point') {
+                    if (count($graphPoints) < 1) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: adj meg legalább egy helyes pontot (x, y).");
+                    }
+                    $graphPoints = array_slice($graphPoints, 0, 5);
+                } else {
+                    if (count($graphPoints) !== $need) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: ehhez a grafikon típushoz pontosan {$need} helyes pont kell.");
+                    }
+                    if ($graphType === 'linear') {
+                        if (abs($graphPoints[0]['x'] - $graphPoints[1]['x']) < 1e-9 && abs($graphPoints[0]['y'] - $graphPoints[1]['y']) < 1e-9) {
+                            throw new InvalidArgumentException("Kérdés #{$number}: a két pont nem lehet azonos.");
+                        }
+                    }
+                    if ($graphType === 'quadratic' || $graphType === 'exponential') {
+                        if (abs($graphPoints[0]['x'] - $graphPoints[1]['x']) < 1e-9 || ($graphType === 'quadratic' && (abs($graphPoints[0]['x'] - $graphPoints[2]['x']) < 1e-9 || abs($graphPoints[1]['x'] - $graphPoints[2]['x']) < 1e-9))) {
+                            throw new InvalidArgumentException("Kérdés #{$number}: a pontok x értéke különböző legyen.");
+                        }
+                    }
+                    if ($graphType === 'exponential' && ($graphPoints[0]['y'] <= 0 || $graphPoints[1]['y'] <= 0)) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: exponenciális grafikonhoz a pontok y értéke legyen pozitív.");
+                    }
+                }
+                $options = [];
+                $correct = [];
+                $metadata = ['graph_type' => $graphType, 'range' => $range, 'correct_points' => array_values($graphPoints)];
+                break;
+
+            case 'categorize':
+                $rawGroups = $rawMeta['groups'] ?? [];
+                $groupNames = [];
+                if (is_array($rawGroups)) {
+                    foreach ($rawGroups as $g) {
+                        $g = clean_text((string) (is_array($g) ? ($g['name'] ?? '') : $g), 100);
+                        if ($g !== '' && !in_array($g, $groupNames, true)) {
+                            $groupNames[] = $g;
+                        }
+                    }
+                }
+                if (count($groupNames) < 2 || count($groupNames) > 4) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: 2 és 4 közötti csoport szükséges.");
+                }
+                $rawItems = $rawMeta['items'] ?? [];
+                $items = [];
+                $assign = [];
+                $counts = array_fill(0, count($groupNames), 0);
+                $seenItems = [];
+                if (is_array($rawItems)) {
+                    foreach ($rawItems as $it) {
+                        if (!is_array($it)) {
+                            continue;
+                        }
+                        $t = clean_text((string) ($it['text'] ?? ''), 300);
+                        $g = $it['group'] ?? -1;
+                        if (!is_int($g) && !(is_string($g) && ctype_digit($g))) {
+                            continue;
+                        }
+                        $g = (int) $g;
+                        if ($t === '' || $g < 0 || $g >= count($groupNames)) {
+                            continue;
+                        }
+                        $key = mb_strtolower($t);
+                        if (isset($seenItems[$key])) {
+                            continue;
+                        }
+                        $seenItems[$key] = true;
+                        $items[] = ['text' => $t, 'group' => $g];
+                        $assign[] = $g;
+                        $counts[$g]++;
+                    }
+                }
+                if (count($items) < 2 || count($items) > 20) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: 2 és 20 közötti elem szükséges a kategorizáláshoz.");
+                }
+                foreach ($counts as $c) {
+                    if ($c < 1) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: minden csoportba kell legalább egy elem.");
+                    }
+                }
+                $options = array_column($items, 'text');
+                $correct = $assign;
+                $metadata = [
+                    'groups' => $groupNames,
+                    'items' => $items,
+                    'partial_scoring' => !array_key_exists('partial_scoring', $rawMeta) || !empty($rawMeta['partial_scoring']),
+                ];
+                break;
+
+            case 'drop_down':
+                $template = clean_text((string) ($rawMeta['template'] ?? $text), 2000);
+                if ($template === '' || mb_strpos($template, '___') === false) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: a sablon szövegben legalább egy ___ hely kell.");
+                }
+                $blankCount = mb_substr_count($template, '___');
+                if ($blankCount > 10) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: legfeljebb 10 üres hely lehet.");
+                }
+                $rawBlanks = $rawMeta['dropdown_blanks'] ?? [];
+                $ddBlanks = [];
+                for ($i = 0; $i < $blankCount; $i++) {
+                    $entry = is_array($rawBlanks) ? ($rawBlanks[$i] ?? []) : [];
+                    if (!is_array($entry)) {
+                        $entry = [];
+                    }
+                    $opts = [];
+                    foreach ((array) ($entry['options'] ?? []) as $o) {
+                        $o = clean_text((string) $o, 200);
+                        if ($o !== '' && !in_array($o, $opts, true)) {
+                            $opts[] = $o;
+                        }
+                    }
+                    $acc = [];
+                    foreach ((array) ($entry['accepted'] ?? []) as $a) {
+                        $a = clean_text((string) $a, 200);
+                        if ($a !== '' && !in_array($a, $acc, true)) {
+                            $acc[] = $a;
+                        }
+                    }
+                    if (count($opts) < 2) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: a(z) " . ($i + 1) . '. helyhez legalább 2 opció kell.');
+                    }
+                    if ($acc === []) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: a(z) " . ($i + 1) . '. helyhez jelölj meg helyes választ.');
+                    }
+                    foreach ($acc as $a) {
+                        $found = false;
+                        foreach ($opts as $o) {
+                            if (mb_strtolower($o) === mb_strtolower($a)) {
+                                $found = true;
+                                break;
+                            }
+                        }
+                        if (!$found) {
+                            $opts[] = $a;
+                        }
+                    }
+                    $ddBlanks[] = ['options' => array_values($opts), 'accepted' => array_values($acc)];
+                }
+                $allOpts = [];
+                foreach ($ddBlanks as $b) {
+                    foreach ($b['options'] as $o) {
+                        if (!in_array($o, $allOpts, true)) {
+                            $allOpts[] = $o;
+                        }
+                    }
+                }
+                $options = $allOpts;
+                $correct = [];
+                $metadata = ['template' => $template, 'dropdown_blanks' => $ddBlanks];
+                break;
+
+            case 'labeling':
+                $imageUrl = trim((string) ($rawMeta['image_url'] ?? ($mediaUrl ?? '')));
+                if ($imageUrl === '' || mb_strlen($imageUrl) > 500 || !preg_match('#^https?://#i', $imageUrl)) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: a kép feliratozásához adj meg egy http(s) kép URL-t.");
+                }
+                $rawLabels = $rawMeta['labels'] ?? [];
+                $labels = [];
+                $seenLabels = [];
+                if (is_array($rawLabels)) {
+                    foreach ($rawLabels as $l) {
+                        if (!is_array($l)) {
+                            continue;
+                        }
+                        $t = clean_text((string) ($l['text'] ?? ''), 100);
+                        $lx = (float) ($l['x'] ?? -1);
+                        $ly = (float) ($l['y'] ?? -1);
+                        if ($t === '' || $lx < 0 || $lx > 100 || $ly < 0 || $ly > 100) {
+                            continue;
+                        }
+                        $key = mb_strtolower($t);
+                        if (isset($seenLabels[$key])) {
+                            continue;
+                        }
+                        $seenLabels[$key] = true;
+                        $labels[] = ['text' => $t, 'x' => round($lx, 2), 'y' => round($ly, 2)];
+                    }
+                }
+                if (count($labels) < 2 || count($labels) > 10) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: 2 és 10 közötti címke szükséges.");
+                }
+                $extra = [];
+                foreach ((array) ($rawMeta['extra_choices'] ?? []) as $ch) {
+                    $ch = clean_text((string) $ch, 100);
+                    if ($ch === '') {
+                        continue;
+                    }
+                    $key = mb_strtolower($ch);
+                    if (!isset($seenLabels[$key])) {
+                        $seenLabels[$key] = true;
+                        $extra[] = $ch;
+                    }
+                }
+                $options = array_merge(array_column($labels, 'text'), $extra);
+                $correct = [];
+                $metadata = ['image_url' => $imageUrl, 'labels' => $labels, 'extra_choices' => $extra];
+                break;
+
+            			case 'discussion_board':
+				$options = [];
+				$correct = [];
+				$points = 0;
+				$timeLimit = 0;
+				$metadata = [
+                    'allow_comments' => !array_key_exists('allow_comments', $rawMeta) || !empty($rawMeta['allow_comments']),
+                    'allow_multiple_posts' => !array_key_exists('allow_multiple_posts', $rawMeta) || !empty($rawMeta['allow_multiple_posts']),
+                ];
+                break;
+
+            case 'multi_part':
+                $rawParts = $rawMeta['parts'] ?? [];
+                if (!is_array($rawParts) || count($rawParts) < 2 || count($rawParts) > 5) {
+                    throw new InvalidArgumentException("Kérdés #{$number}: 2 és 5 közötti rész szükséges a többrészes kérdéshez.");
+                }
+                $allowedPartTypes = ['multiple_choice', 'multiple_select', 'true_false', 'fill_in_the_blank', 'math_response'];
+                $parts = [];
+                foreach (array_values($rawParts) as $pi => $rp) {
+                    if (!is_array($rp)) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: a(z) " . ($pi + 1) . '. rész hibás.');
+                    }
+                    $ptype = self::canonicalType($rp['type'] ?? 'multiple_choice');
+                    if ($ptype === null || !in_array($ptype, $allowedPartTypes, true)) {
+                        throw new InvalidArgumentException("Kérdés #{$number}: a(z) " . ($pi + 1) . '. rész típusa nem támogatott.');
+                    }
+                    $partInput = [
+                        'type' => $ptype,
+                        'question_text' => $rp['question_text'] ?? '',
+                        'options' => $rp['options'] ?? [],
+                        'correct_answers' => $rp['correct_answers'] ?? [],
+                        'metadata' => is_array($rp['metadata'] ?? null) ? $rp['metadata'] : [],
+                        'time_limit' => 20,
+                        'points' => 100,
+                    ];
+                    try {
+                        $n = self::normalizeQuestion($partInput, 1);
+                    } catch (InvalidArgumentException $e) {
+                        throw new InvalidArgumentException("Kérdés #{$number}, " . ($pi + 1) . '. rész: ' . preg_replace('/^Kérdés #1: /', '', $e->getMessage()));
+                    }
+                    $parts[] = [
+                        'type' => $n['type'],
+                        'question_text' => $n['question_text'],
+                        'options' => $n['options'],
+                        'correct_answers' => $n['correct_answers'],
+                        'metadata' => $n['metadata'],
+                    ];
+                }
+                $scoring = (string) ($rawMeta['scoring'] ?? 'separate');
+                if (!in_array($scoring, ['separate', 'sequential', 'all_or_nothing'], true)) {
+                    $scoring = 'separate';
+                }
+                $options = [];
+                $correct = [];
+                $metadata = ['scoring' => $scoring, 'parts' => $parts];
                 break;
         }
 

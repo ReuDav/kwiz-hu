@@ -12,7 +12,15 @@ export type QuestionType =
 	| 'draw'
 	| 'audio_response'
 	| 'video_response'
-	| 'slide';
+	| 'slide'
+	| 'math_response'
+	| 'graphing'
+	| 'hot_text'
+	| 'categorize'
+	| 'drop_down'
+	| 'labeling'
+	| 'discussion_board'
+	| 'multi_part';
 
 /** Bármilyen válaszérték, amit a játékos küldhet. */
 export type AnswerValue =
@@ -20,9 +28,48 @@ export type AnswerValue =
 	| number[]
 	| string
 	| string[]
+	| AnswerValue[]
 	| { x: number; y: number }
+	| { points: { x: number; y: number }[] }
 	| { media: string }
 	| null;
+
+export interface MultiPartQuestion {
+	type: 'multiple_choice' | 'multiple_select' | 'true_false' | 'fill_in_the_blank' | 'math_response';
+	question_text: string;
+	options: string[];
+	correct_answers?: (number | string)[];
+	metadata?: QuestionMetadata;
+}
+
+export interface DiscussionComment {
+	id: number;
+	nickname: string;
+	avatar: string;
+	body: string;
+	created_at: string;
+}
+
+export interface DiscussionPost {
+	id: number;
+	nickname: string;
+	avatar: string;
+	body: string;
+	created_at: string;
+	likes: number;
+	liked_by_me: boolean;
+	is_mine: boolean;
+	comments: DiscussionComment[];
+}
+
+export interface DiscussionBoard {
+	allow_comments: boolean;
+	allow_multiple_posts: boolean;
+	can_post: boolean;
+	my_post_count: number;
+	total_posts: number;
+	posts: DiscussionPost[];
+}
 
 export interface QuestionMetadata {
 	[key: string]: unknown;
@@ -43,6 +90,23 @@ export interface QuestionMetadata {
 	lefts?: string[];
 	rights?: string[];
 	blank_count?: number;
+	equivalence?: boolean;
+	graph_type?: 'point' | 'linear' | 'quadratic' | 'exponential';
+	range?: number;
+	correct_points?: { x: number; y: number }[];
+	required_points?: number;
+	groups?: string[];
+	items?: (string | { text: string; group?: number })[];
+	dropdown_blanks?: { options?: string[]; accepted?: string[] }[];
+	labels?: { text: string; x: number; y: number }[];
+	extra_choices?: string[];
+	pins?: { x: number; y: number }[];
+	pin_count?: number;
+	allow_comments?: boolean;
+	allow_multiple_posts?: boolean;
+	scoring?: 'separate' | 'sequential' | 'all_or_nothing';
+	part_count?: number;
+	parts?: MultiPartQuestion[];
 }
 
 export interface User {
@@ -178,6 +242,7 @@ export interface PlayerQuestion {
 	explanation?: string | null;
 	poll_counts?: Record<string, number>;
 	poll_total?: number;
+	board?: DiscussionBoard;
 }
 
 export interface LeaderboardEntry {
@@ -329,7 +394,15 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 	draw: 'Rajzolós válasz',
 	audio_response: 'Hangválasz',
 	video_response: 'Videóválasz',
-	slide: 'Információs dia'
+	slide: 'Információs dia',
+	math_response: 'Matematikai válasz',
+	graphing: 'Grafikon rajzolása',
+	hot_text: 'Szövegkiemelés (Hot text)',
+	categorize: 'Kategorizálás',
+	drop_down: 'Lenyíló választás',
+	labeling: 'Kép feliratozása',
+	discussion_board: 'Beszélgetőtábla',
+	multi_part: 'Többrészes kérdés'
 };
 
 export const POWERUP_LABELS: Record<string, string> = {

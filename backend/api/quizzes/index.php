@@ -41,6 +41,9 @@ if ($method === 'GET') {
 
 if ($method === 'POST') {
     $user = Auth::requireUser();
+    $ip = client_ip();
+    RateLimiter::hit('quiz_save_user', (string) $user['id'], 30, 600, 600, 'Túl sok kvízmentés.');
+    RateLimiter::hit('quiz_save_ip', $ip, 60, 600, 600, 'Túl sok kvízmentés.');
     $body = Request::body();
 
     $title = clean_text((string) ($body['title'] ?? ''), 200);

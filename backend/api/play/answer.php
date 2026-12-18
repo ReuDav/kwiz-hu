@@ -13,10 +13,12 @@ $questionId = (int) ($body['question_id'] ?? 0);
 if ($token === '') {
     Response::error('Hiányzó játékos token.', 400);
 }
-if (!array_key_exists('selected_answer', $body)) {
+$hasMediaUpload = isset($_FILES['media']) && is_array($_FILES['media'])
+    && (int) ($_FILES['media']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+if (!array_key_exists('selected_answer', $body) && !$hasMediaUpload) {
     Response::error('Hiányzó válasz.', 422);
 }
-$selectedRaw = $body['selected_answer'];
+$selectedRaw = $body['selected_answer'] ?? null;
 
 $p = Game::findParticipant($db, $token);
 if ($p === null) {
@@ -78,8 +80,25 @@ if ($startedAt === null) {
 }
 
 // null = időtúllépés (nem érkezett válasz)
-$isTimeout = $selectedRaw === null;
-$selected = $isTimeout ? null : Game::normalizeAnswer($question, $selectedRaw);
+$isTimeout = !$hasMediaUpload && $selectedRaw === null;
+$uploadedFilename = null;
+$mediaTypes = ['draw', 'audio_response', 'video_response'];
+if (in_array($question['type'], $mediaTypes, true)) {
+    if ($isTimeout) {
+        $selected = null;
+    } elseif ($hasMediaUpload) {
+        $stored = Media::storeAnswerUpload($question['type'], $_FILES['media']);
+        $uploadedFilename = $stored['filename'];
+        $selected = ['media' => $stored['url']];
+    } else {
+        Response::error('A médiaválaszt fájlként kell feltölteni.', 422);
+    }
+} else {
+    if ($hasMediaUpload) {
+        Response::error('Ehhez a kérdéshez nem tölthető fel média.', 422);
+    }
+    $selected = $isTimeout ? null : Game::normalizeAnswer($question, $selectedRaw);
+}
 
 $db->beginTransaction();
 try {
@@ -95,6 +114,9 @@ try {
     $dup->execute([$sessionId, $participantId, $questionId]);
     if ($dup->fetchColumn() !== false) {
         $db->rollBack();
+        if ($uploadedFilename !== null) {
+            Media::deleteFile($uploadedFilename);
+        }
         Response::error('Erre a kérdésre már válaszoltál.', 409);
     }
 
@@ -115,44 +137,68 @@ try {
     $activeUse = Game::activePowerupUse($fresh, $questionId);
     $doublePointsApplied = false;
 
-    $points = 0;
-    $newStreak = $oldStreak;
+    	$points = 0;
+	$newStreak = $oldStreak;
 
-    if ($isCorrect === null) {
-        // Szavazás, nyitott/rajzos/hangos válasz, dia: nincs automatikus pont
-    } elseif ($isCorrect) {
-        $newStreak = $oldStreak + 1;
-        $points = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $newStreak, $gameStyle);
-        if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
-            $points *= 2;
-            $doublePointsApplied = true;
-        }
-        if ($powerupsEnabled && $newStreak > 0 && $newStreak % 3 === 0) {
-            $bonus = Game::randomPowerup($powerups);
-            if ($bonus !== null) {
-                $powerups[] = $bonus;
-                $gained[] = $bonus;
-            }
-        }
-    } elseif ($question['type'] === 'multiple_select'
-        && is_array($question['metadata'] ?? null)
-        && !empty($question['metadata']['partial_scoring'])
-        && is_array($selected) && count($selected) > 0) {
-        // Többszörös választás részpontszámmal: csak helyes elemek, arányos pont
-        $cor = array_map('intval', (array) $question['correct_answers']);
-        $selInt = array_map('intval', $selected);
-        if (count(array_diff($selInt, $cor)) === 0 && count($cor) > 0) {
-            $base = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $oldStreak, $gameStyle);
-            $points = (int) round($base * (count($selInt) / count($cor)));
-            if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
-                $points *= 2;
-                $doublePointsApplied = true;
-            }
-        }
-        $newStreak = 0;
-    } else {
-        $newStreak = 0;
-    }
+	if ($isCorrect === null) {
+		// Szavazás, kézi értékelésű típusok, dia, beszélgetőtábla: nincs automatikus pont
+	} elseif ($isCorrect) {
+		$newStreak = $oldStreak + 1;
+		$points = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $newStreak, $gameStyle);
+		if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
+			$points *= 2;
+			$doublePointsApplied = true;
+		}
+		if ($powerupsEnabled && $newStreak > 0 && $newStreak % 3 === 0) {
+			$bonus = Game::randomPowerup($powerups);
+			if ($bonus !== null) {
+				$powerups[] = $bonus;
+				$gained[] = $bonus;
+			}
+		}
+	} else {
+		// Részpontszám: csak akkor jár, ha a típus engedi és nincs hibás válasz
+		$meta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
+		$ratio = 0.0;
+		if (
+			in_array($question['type'], ['multiple_select', 'hot_text'], true)
+			&& !empty($meta['partial_scoring'])
+			&& is_array($selected) && count($selected) > 0
+		) {
+			$cor = array_map('intval', (array) $question['correct_answers']);
+			$selInt = array_map('intval', $selected);
+			if (count($cor) > 0 && count(array_diff($selInt, $cor)) === 0) {
+				$ratio = count(array_unique($selInt)) / count(array_unique($cor));
+			}
+		} elseif (
+			$question['type'] === 'categorize'
+			&& !empty($meta['partial_scoring'])
+			&& is_array($selected) && count($selected) > 0
+		) {
+			$cor = array_values(array_map('intval', (array) $question['correct_answers']));
+			$selInt = array_values(array_map('intval', $selected));
+			$ok = 0;
+			foreach ($cor as $i => $g) {
+				if (($selInt[$i] ?? -1) === $g) {
+					$ok++;
+				}
+			}
+			if (count($cor) > 0) {
+				$ratio = $ok / count($cor);
+			}
+		} elseif ($question['type'] === 'multi_part' && $selected !== null) {
+			$ratio = Game::multiPartRatio($question, $selected);
+		}
+		if ($ratio > 0) {
+			$base = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $oldStreak, $gameStyle);
+			$points = (int) round($base * $ratio);
+			if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
+				$points *= 2;
+				$doublePointsApplied = true;
+			}
+		}
+		$newStreak = 0;
+	}
 
     $newScore = $oldScore + $points;
 
@@ -191,6 +237,10 @@ try {
     if ($db->inTransaction()) {
         $db->rollBack();
     }
+    if ($uploadedFilename !== null) {
+        Media::deleteFile($uploadedFilename);
+        $uploadedFilename = null;
+    }
     throw $e;
 }
 
@@ -205,15 +255,18 @@ if ($question['type'] === 'poll') {
     $pollTotal = $poll['total'];
 }
 
+// A helyes választ, a megoldást tartalmazó metaadatot és a magyarázatot csak akkor küldjük ki,
+// ha a beállítás engedi, és nem vizsga mód van (ott a játék végén, az áttekintésben látszik).
+$revealSolution = $showCorrect && $gameStyle !== 'test';
+
 Response::ok([
     'question_id' => $questionId,
     'question_type' => $question['type'],
     'is_correct' => $isCorrect,
     'selected_answer' => $selected,
-    // A teljes metadata (párok, helyek, célzóna) csak akkor, ha a helyes válasz is látható
-    'metadata' => $showCorrect || $gameStyle === 'test' ? ($question['metadata'] ?? new stdClass()) : null,
-    'correct_answers' => $showCorrect || $gameStyle === 'test' ? $question['correct_answers'] : [],
-    'explanation' => $question['explanation'] ?? null,
+    'metadata' => $revealSolution ? ($question['metadata'] ?? new stdClass()) : null,
+    'correct_answers' => $revealSolution ? $question['correct_answers'] : [],
+    'explanation' => $revealSolution ? ($question['explanation'] ?? null) : null,
     'poll_counts' => $pollCounts,
     'poll_total' => $pollTotal,
     'points_earned' => $points,

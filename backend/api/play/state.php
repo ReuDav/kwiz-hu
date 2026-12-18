@@ -77,6 +77,10 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
     }
 
     $questionOut = Game::publicQuestion($question, $index);
+    if ($question['type'] === 'discussion_board') {
+        $qmeta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
+        $questionOut['board'] = Game::discussionBoard($db, $sessionId, (int) $question['id'], $participantId, $qmeta);
+    }
     if ($question['type'] === 'poll') {
         $poll = Game::pollCounts($db, $sessionId, (int) $question['id']);
         $questionOut['poll_counts'] = (object) $poll['counts'];

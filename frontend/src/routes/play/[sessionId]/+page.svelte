@@ -2,10 +2,10 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError, SSE_BASE } from '$lib/api';
+	import { api, apiUpload, ApiError, SSE_BASE } from '$lib/api';
 	import { getParticipantToken, clearParticipantToken } from '$lib/participant';
 	import { avatarEmoji } from '$lib/avatars';
-	import type { AnswerFeedback, AnswerValue, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
+	import type { AnswerFeedback, AnswerValue, DiscussionBoard, MultiPartQuestion, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
 	import { POWERUP_LABELS } from '$lib/types';
 	import { isManualType, isOptionType, isRevealableType } from '$lib/questions';
 	import {
@@ -24,7 +24,9 @@
 		Eye,
 		Mic,
 		Video,
-		Eraser
+		Eraser,
+		ThumbsUp,
+		MessageCircle
 	} from 'lucide-svelte';
 
 	const sessionId = page.params.sessionId ?? '';
@@ -53,7 +55,8 @@
 	let lastPoint = { x: 0, y: 0 };
 	let recording = $state(false);
 	let recordSec = $state(0);
-	let recordedData = $state('');
+	let recordedBlob = $state<Blob | null>(null);
+	let recordedPreviewUrl = $state('');
 	let recordError = $state('');
 	let recorder: MediaRecorder | null = null;
 	let recordChunks: BlobPart[] = [];
@@ -66,6 +69,23 @@
 	let feedback = $state<AnswerFeedback | null>(null);
 	// A megválaszolt kérdés pillanatképe (a visszajelzés a saját opcióit használja)
 	let answeredQuestion = $state<{ type: QuestionType; options: string[]; question_text: string; metadata: QuestionMetadata } | null>(null);
+
+	// Új prémium típusok állapota
+	let mathText = $state('');
+	let graphPoints = $state<{ x: number; y: number }[]>([]);
+	let catAssign = $state<number[]>([]);
+	let activeCatItem = $state<number | null>(null);
+	let ddChoice = $state<string[]>([]);
+	let labelAssign = $state<string[]>([]);
+	let activeLabel = $state<string | null>(null);
+	let board = $state<DiscussionBoard | null>(null);
+	let boardPost = $state('');
+	let boardComment = $state<Record<number, string>>({});
+	let boardBusy = $state(false);
+	let boardError = $state('');
+	let mpSingle = $state<number[]>([]);
+	let mpMulti = $state<number[][]>([]);
+	let mpText = $state<string[]>([]);
 
 	// Power-upok
 	let hiddenOptions = $state<number[]>([]);
@@ -99,11 +119,21 @@
 	);
 	const completed = $derived(game !== null && game.review !== null);
 	const powerupUsedOnQuestion = $derived(doubleActive || hiddenOptions.length > 0);
+	const usablePowerups = $derived(
+		!question || !game
+			? []
+			: game.participant.powerups.filter(
+					(pu) =>
+						pu !== 'fifty_fifty' ||
+						question.type === 'multiple_choice' ||
+						question.type === 'multiple_select'
+				)
+	);
 
 	onMount(async () => {
 		const t = getParticipantToken(sessionId);
 		if (!t) {
-			fatal = 'Ehhez a játékhoz nincs mentett belépésed. Csatlakozz a 6 jegyű kóddal!';
+			fatal = 'Ehhez a játékhoz nincs mentett belépésed. Csatlakozz az 5 jegyű kóddal!';
 			loading = false;
 			return;
 		}
@@ -130,6 +160,10 @@
 			// csendben
 		}
 		mediaStream?.getTracks().forEach((t) => t.stop());
+		if (recordedPreviewUrl) {
+			URL.revokeObjectURL(recordedPreviewUrl);
+			recordedPreviewUrl = '';
+		}
 		sse?.close();
 		sse = null;
 	});
@@ -216,6 +250,10 @@
 		const q = data.question;
 		game = data;
 
+		if (q && q.type === 'discussion_board' && q.board) {
+			board = q.board;
+		}
+
 		if (data.review !== null) {
 			feedback = null;
 			answeredQuestion = null;
@@ -286,7 +324,7 @@
 		const meta = q.metadata ?? {};
 		const answer = q.already_answered ? q.my_answer : null;
 		selectedSingle = typeof answer === 'number' ? answer : null;
-		selectedMulti = Array.isArray(answer) && q.type === 'multiple_select' ? [...(answer as number[])] : [];
+		selectedMulti = Array.isArray(answer) && (q.type === 'multiple_select' || q.type === 'hot_text') ? [...(answer as number[])] : [];
 		fillText = typeof answer === 'string' && q.type === 'fill_in_the_blank' ? answer : '';
 		openText = typeof answer === 'string' && q.type === 'open_ended' ? answer : '';
 		const lefts = Array.isArray(meta.lefts) ? meta.lefts : [];
@@ -303,17 +341,39 @@
 		dndSelections = Array.isArray(answer) && q.type === 'drag_and_drop' ? [...(answer as string[])] : Array(blankCount).fill('');
 		activeChip = null;
 		hotspotPick = answer && typeof answer === 'object' && 'x' in answer && 'y' in answer ? { x: Number((answer as { x: number }).x), y: Number((answer as { y: number }).y) } : null;
-		recordedData = answer && typeof answer === 'object' && 'media' in answer ? String((answer as { media: string }).media) : '';
+		clearRecordingPreview();
 		hasDrawn = false;
 		recordError = '';
 		recordSec = 0;
+
+		mathText = typeof answer === 'string' && q.type === 'math_response' ? answer : '';
+		const gAns = answer && typeof answer === 'object' && 'points' in answer ? (answer as { points: { x: number; y: number }[] }).points : [];
+		graphPoints = q.type === 'graphing' && Array.isArray(gAns) ? gAns.map((p) => ({ x: Number(p.x), y: Number(p.y) })) : [];
+		const catItems = Array.isArray(meta.items) ? meta.items : [];
+		catAssign = Array.isArray(answer) && q.type === 'categorize' ? (answer as number[]).map(Number) : Array(catItems.length).fill(-1);
+		activeCatItem = null;
+		const ddCount = Number(meta.blank_count ?? 0);
+		ddChoice = Array.from({ length: ddCount }, () => '');
+		if (q.type === 'drop_down' && Array.isArray(answer)) {
+			(answer as string[]).forEach((v, i) => {
+				if (i < ddCount) ddChoice[i] = String(v);
+			});
+		}
+		const pinCount = Number(meta.pin_count ?? 0);
+		labelAssign = Array.isArray(answer) && q.type === 'labeling' ? [...(answer as string[])] : Array(pinCount).fill('');
+		activeLabel = null;
+		const parts = Array.isArray(meta.parts) ? (meta.parts as MultiPartQuestion[]) : [];
+		const mpAns = Array.isArray(answer) && q.type === 'multi_part' ? (answer as AnswerValue[]) : [];
+		mpSingle = parts.map((p, i) => (p.type === 'multiple_choice' || p.type === 'true_false') && typeof mpAns[i] === 'number' ? (mpAns[i] as number) : -1);
+		mpMulti = parts.map((p, i) => p.type === 'multiple_select' && Array.isArray(mpAns[i]) ? [...(mpAns[i] as number[])] : []);
+		mpText = parts.map((p, i) => (p.type === 'fill_in_the_blank' || p.type === 'math_response') && typeof mpAns[i] === 'string' ? (mpAns[i] as string) : '');
 	}
 
 	// Időtúllépés kezelése: automatikus beküldés válasz nélkül
 	$effect(() => {
 		const q = question;
 		if (!game || game.session.status !== 'active' || !q || feedback !== null || submitting) return;
-		if (q.type === 'slide') return;
+		if (q.type === 'slide' || q.type === 'discussion_board') return;
 		if (q.already_answered) return;
 		if (paused || q.revealed) return;
 		// Csak a ténylegesen betöltött, aktív időzítővel rendelkező kérdésre fusson le
@@ -325,11 +385,11 @@
 		void submit(null);
 	});
 
-	async function submit(answer: AnswerValue) {
+	async function submit(answer: AnswerValue, media?: { blob: Blob; filename: string }) {
 		if (!game || !game.question || submitting || feedback !== null) return;
 		const q = game.question;
 
-		if (answer !== null) {
+		if (!media && answer !== null) {
 			if (Array.isArray(answer) && answer.length === 0) {
 				answerError = 'Válassz legalább egy választ!';
 				return;
@@ -343,10 +403,19 @@
 		submitting = true;
 		answerError = '';
 		try {
-			const data = await api<AnswerFeedback>('/play/answer.php', {
-				method: 'POST',
-				body: { token, question_id: q.id, selected_answer: answer }
-			});
+			let data: AnswerFeedback;
+			if (media) {
+				const form = new FormData();
+				form.append('token', token);
+				form.append('question_id', String(q.id));
+				form.append('media', media.blob, media.filename);
+				data = await apiUpload<AnswerFeedback>('/play/answer.php', form);
+			} else {
+				data = await api<AnswerFeedback>('/play/answer.php', {
+					method: 'POST',
+					body: { token, question_id: q.id, selected_answer: answer }
+				});
+			}
 			feedback = data;
 			answeredQuestion = {
 				type: q.type,
@@ -564,15 +633,30 @@
 		hasDrawn = false;
 	}
 
-	function submitDraw() {
+	async function submitDraw() {
 		if (!canvasEl || !hasDrawn) {
 			answerError = 'Előbb rajzolj a táblára!';
 			return;
 		}
-		void submit(canvasEl.toDataURL('image/png'));
+		if (submitting) return;
+		const canvas = canvasEl;
+		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+		if (!blob) {
+			answerError = 'Nem sikerült elkészíteni a rajzot.';
+			return;
+		}
+		await submit(null, { blob, filename: 'rajz.png' });
 	}
 
 	// ---- Hang / videó rögzítés ----
+	function clearRecordingPreview() {
+		if (recordedPreviewUrl) {
+			URL.revokeObjectURL(recordedPreviewUrl);
+			recordedPreviewUrl = '';
+		}
+		recordedBlob = null;
+	}
+
 	async function startRecording() {
 		if (!game?.question) return;
 		recordError = '';
@@ -583,18 +667,20 @@
 		try {
 			const isVideo = game.question.type === 'video_response';
 			mediaStream = await navigator.mediaDevices.getUserMedia(isVideo ? { audio: true, video: true } : { audio: true });
-			recorder = new MediaRecorder(mediaStream);
+			const preferred = isVideo
+				? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
+				: ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+			const mimeType = preferred.find((type) => MediaRecorder.isTypeSupported(type));
+			recorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
 			recordChunks = [];
 			recorder.ondataavailable = (ev: BlobEvent) => {
 				if (ev.data && ev.data.size > 0) recordChunks.push(ev.data);
 			};
 			recorder.onstop = () => {
 				const blob = new Blob(recordChunks, { type: recorder?.mimeType || (isVideo ? 'video/webm' : 'audio/webm') });
-				const reader = new FileReader();
-				reader.onload = () => {
-					recordedData = String(reader.result ?? '');
-				};
-				reader.readAsDataURL(blob);
+				if (recordedPreviewUrl) URL.revokeObjectURL(recordedPreviewUrl);
+				recordedBlob = blob;
+				recordedPreviewUrl = URL.createObjectURL(blob);
 				mediaStream?.getTracks().forEach((t) => t.stop());
 				mediaStream = null;
 			};
@@ -620,12 +706,189 @@
 		if (recorder && recorder.state !== 'inactive') recorder.stop();
 	}
 
-	function submitRecorded() {
-		if (!recordedData) {
+	async function submitRecorded() {
+		if (!recordedBlob || !game?.question) {
 			answerError = 'Előbb készíts felvételt!';
 			return;
 		}
-		void submit(recordedData);
+		const isVideo = game.question.type === 'video_response';
+		const type = recordedBlob.type;
+		const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : 'webm';
+		await submit(null, { blob: recordedBlob, filename: (isVideo ? 'video' : 'hang') + '.' + ext });
+	}
+
+	// ---- Matematikai válasz ----
+	function submitMath(event: SubmitEvent) {
+		event.preventDefault();
+		void submit(mathText);
+	}
+
+	// ---- Grafikon ----
+	function graphClick(event: MouseEvent) {
+		const q = question;
+		if (!q || submitting) return;
+		const el = event.currentTarget as HTMLElement;
+		const rect = el.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return;
+		const meta = q.metadata ?? {};
+		const range = Number(meta.range ?? 10);
+		const type = meta.graph_type ?? 'point';
+		const need = Number(meta.required_points ?? (type === 'linear' ? 2 : type === 'quadratic' ? 3 : type === 'exponential' ? 2 : 1));
+		const rawX = ((event.clientX - rect.left) / rect.width) * 2 * range - range;
+		const rawY = range - ((event.clientY - rect.top) / rect.height) * 2 * range;
+		const snap = (v: number) => Math.round(Math.max(-range, Math.min(range, v)) * 2) / 2;
+		const p = { x: snap(rawX), y: snap(rawY) };
+		if (type === 'point') {
+			graphPoints = [p];
+		} else if (graphPoints.length < need) {
+			graphPoints = [...graphPoints, p];
+		}
+		answerError = '';
+	}
+
+	function submitGraphing() {
+		void submit({ points: graphPoints });
+	}
+
+	// ---- Kategorizálás ----
+	function assignCat(itemIndex: number, groupIndex: number) {
+		const next = [...catAssign];
+		next[itemIndex] = groupIndex;
+		catAssign = next;
+		activeCatItem = null;
+		answerError = '';
+	}
+
+	function submitCategorize() {
+		if (catAssign.some((g) => g < 0)) {
+			answerError = 'Sorolj be minden elemet valamelyik csoportba!';
+			return;
+		}
+		void submit(catAssign);
+	}
+
+	// ---- Lenyíló választás ----
+	function submitDropDown() {
+		if (ddChoice.some((v) => !v)) {
+			answerError = 'Válassz minden helyre egy opciót!';
+			return;
+		}
+		void submit(ddChoice);
+	}
+
+	// ---- Kép feliratozása ----
+	function placeLabel(pinIndex: number, text: string) {
+		if (!text) return;
+		const next = labelAssign.map((t) => (t === text ? '' : t));
+		next[pinIndex] = text;
+		labelAssign = next;
+		activeLabel = null;
+		answerError = '';
+	}
+
+	function pinClick(pinIndex: number) {
+		if (activeLabel) {
+			placeLabel(pinIndex, activeLabel);
+			return;
+		}
+		const next = [...labelAssign];
+		next[pinIndex] = '';
+		labelAssign = next;
+	}
+
+	function onPinDrop(pinIndex: number, event: DragEvent) {
+		event.preventDefault();
+		const text = event.dataTransfer?.getData('text/plain') ?? '';
+		if (text) placeLabel(pinIndex, text);
+	}
+
+	function submitLabeling() {
+		if (labelAssign.some((t) => !t)) {
+			answerError = 'Tegyél fel minden pontra címkét!';
+			return;
+		}
+		void submit(labelAssign);
+	}
+
+	// ---- Beszélgetőtábla ----
+	async function boardAction(action: string, payload: Record<string, unknown> = {}): Promise<boolean> {
+		if (!game || !game.question || boardBusy) return false;
+		boardBusy = true;
+		boardError = '';
+		try {
+			const data = await api<{ board: DiscussionBoard }>('/play/discussion.php', {
+				method: 'POST',
+				body: { token, question_id: game.question.id, action, ...payload }
+			});
+			board = data.board;
+			return true;
+		} catch (e) {
+			boardError = e instanceof ApiError ? e.message : 'Nem sikerült a művelet.';
+			return false;
+		} finally {
+			boardBusy = false;
+		}
+	}
+
+	function submitPost(event: SubmitEvent) {
+		event.preventDefault();
+		const text = boardPost.trim();
+		if (!text) return;
+		void (async () => {
+			if (await boardAction('post', { body: text })) boardPost = '';
+		})();
+	}
+
+	function submitComment(event: SubmitEvent, postId: number) {
+		event.preventDefault();
+		const text = (boardComment[postId] ?? '').trim();
+		if (!text) return;
+		void (async () => {
+			if (await boardAction('comment', { post_id: postId, body: text })) {
+				boardComment = { ...boardComment, [postId]: '' };
+			}
+		})();
+	}
+
+	function toggleLike(postId: number) {
+		void boardAction('like', { post_id: postId });
+	}
+
+	// ---- Többrészes kérdés ----
+	function submitMultiPart() {
+		const q = question;
+		if (!q) return;
+		const parts = Array.isArray(q.metadata?.parts) ? (q.metadata!.parts as MultiPartQuestion[]) : [];
+		const answers: AnswerValue[] = parts.map((p, i) => {
+			if (p.type === 'multiple_choice' || p.type === 'true_false') return mpSingle[i] ?? -1;
+			if (p.type === 'multiple_select') return [...(mpMulti[i] ?? [])];
+			return mpText[i] ?? '';
+		});
+		for (let i = 0; i < parts.length; i++) {
+			const p = parts[i];
+			const a = answers[i];
+			if (p.type === 'multiple_choice' || p.type === 'true_false') {
+				if (typeof a !== 'number' || a < 0) {
+					answerError = `Válaszolj a(z) ${i + 1}. részre!`;
+					return;
+				}
+			} else if (p.type === 'multiple_select') {
+				if (!Array.isArray(a) || a.length === 0) {
+					answerError = `Válaszolj a(z) ${i + 1}. részre!`;
+					return;
+				}
+			} else if (typeof a !== 'string' || a.trim() === '') {
+				answerError = `Válaszolj a(z) ${i + 1}. részre!`;
+				return;
+			}
+		}
+		void submit(answers);
+	}
+
+	function itemText(it: unknown): string {
+		if (typeof it === 'string') return it;
+		if (it && typeof it === 'object' && 'text' in it) return String((it as { text: unknown }).text ?? '');
+		return '';
 	}
 
 	function nextQuestion() {
@@ -646,7 +909,34 @@
 
 	function answerText(type: QuestionType, options: string[], value: AnswerValue, meta?: QuestionMetadata): string {
 		if (value === null || value === undefined) return 'Nem érkezett válasz';
-		if (type === 'fill_in_the_blank' || type === 'open_ended') return String(value);
+		if (type === 'fill_in_the_blank' || type === 'open_ended' || type === 'math_response') return String(value);
+		if (type === 'hot_text') return (Array.isArray(value) ? (value as number[]) : []).map((i) => options[i] ?? '').join(', ');
+		if (type === 'graphing') {
+			const pts = value && typeof value === 'object' && 'points' in value ? (value as { points: { x: number; y: number }[] }).points : [];
+			return pts.map((p) => `(${p.x}; ${p.y})`).join(', ');
+		}
+		if (type === 'categorize') {
+			const items = Array.isArray(meta?.items) ? meta!.items : [];
+			const groups = Array.isArray(meta?.groups) ? meta!.groups : [];
+			return (Array.isArray(value) ? (value as number[]) : []).map((g, i) => `${itemText(items[i])} → ${groups[g] ?? '?'}`).join('; ');
+		}
+		if (type === 'drop_down') return Array.isArray(value) ? (value as string[]).join(' | ') : String(value);
+		if (type === 'labeling') {
+			if (!Array.isArray(value)) return String(value);
+			return (value as string[]).map((t, i) => `${i + 1}. ${t || '–'}`).join('; ');
+		}
+		if (type === 'discussion_board') return 'Beszélgetőtábla';
+		if (type === 'multi_part') {
+			const parts = Array.isArray(meta?.parts) ? (meta!.parts as MultiPartQuestion[]) : [];
+			if (!Array.isArray(value)) return '';
+				return parts.map((p, i) => {
+				const a = (value as AnswerValue[])[i];
+				const text = p.type === 'multiple_choice' || p.type === 'true_false'
+					? (p.options[Number(a)] ?? '')
+					: answerText(p.type, p.options, a, p.metadata);
+				return `${String.fromCharCode(65 + i)}: ${text}`;
+			}).join(' | ');
+		}
 		if (type === 'draw') return 'Rajz elküldve';
 		if (type === 'audio_response') return 'Hangfelvétel elküldve';
 		if (type === 'video_response') return 'Videófelvétel elküldve';
@@ -675,8 +965,31 @@
 
 	function correctText(type: QuestionType, options: string[], correct: (number | string)[], meta?: QuestionMetadata): string {
 		if (type === 'poll') return 'Nincs helyes válasz (szavazás).';
-		if (type === 'fill_in_the_blank') return correct.join(' / ');
+		if (type === 'fill_in_the_blank' || type === 'math_response') return correct.join(' / ');
+		if (type === 'hot_text') return correct.map((c) => options[Number(c)] ?? '').join(', ');
 		if (type === 'open_ended') return 'Szabad szöveges válasz (kézi értékelés).';
+		if (type === 'graphing') {
+			const pts = Array.isArray(meta?.correct_points) ? meta!.correct_points : [];
+			return pts.map((p) => `(${p.x}; ${p.y})`).join(', ');
+		}
+		if (type === 'categorize') {
+			const items = Array.isArray(meta?.items) ? meta!.items : [];
+			const groups = Array.isArray(meta?.groups) ? meta!.groups : [];
+			return items.map((it, i) => `${itemText(it)} → ${groups[Number(correct[i])] ?? '?'}`).join('; ');
+		}
+		if (type === 'drop_down') {
+			const blanks = Array.isArray(meta?.dropdown_blanks) ? meta!.dropdown_blanks : [];
+			return blanks.map((b, i) => `${i + 1}. ${Array.isArray(b.accepted) ? b.accepted.join(' / ') : '?'}`).join(' | ');
+		}
+		if (type === 'labeling') {
+			const labels = Array.isArray(meta?.labels) ? meta!.labels : [];
+			return labels.map((l, i) => `${i + 1}. ${l.text}`).join('; ');
+		}
+		if (type === 'discussion_board') return 'Nincs helyes válasz.';
+		if (type === 'multi_part') {
+			const parts = Array.isArray(meta?.parts) ? (meta!.parts as MultiPartQuestion[]) : [];
+			return parts.map((p, i) => `${String.fromCharCode(65 + i)}: ${correctText(p.type, p.options, p.correct_answers ?? [], p.metadata)}`).join(' | ');
+		}
 		if (type === 'draw' || type === 'audio_response' || type === 'video_response') return 'A hoszt értékeli.';
 		if (type === 'slide') return '–';
 		if (type === 'reorder') return correct.map((c) => String(c)).join(' → ');
@@ -752,7 +1065,7 @@
 		{:else if completed && game.review}
 			<!-- EREDMÉNYEK ÉS ÁTTEKINTÉS -->
 			{@const review = game.review}
-			{@const scored = review.filter((r) => !['poll', 'slide'].includes(r.type) && r.my_is_correct !== null)}
+			{@const scored = review.filter((r) => isRevealableType(r.type) && r.my_is_correct !== null)}
 			{@const correctCount = scored.filter((r) => r.my_is_correct === true).length}
 			{@const accuracy = scored.length > 0 ? Math.round((correctCount / scored.length) * 100) : 0}
 			<div class="text-center">
@@ -840,7 +1153,7 @@
 										{:else if r.type === 'audio_response'}
 											<audio controls src={(r.my_answer as { media: string }).media} class="mt-1 w-full"></audio>
 										{:else}
-											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 rounded-lg"></video>
+											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 rounded-lg"><track kind="captions" /></video>
 										{/if}
 									</div>
 								{/if}
@@ -895,6 +1208,9 @@
 							<h2 class="mt-4 text-2xl font-extrabold">Dia megtekintve</h2>
 						{:else if answeredQuestion?.type === 'poll'}
 							<h2 class="mt-4 text-2xl font-extrabold">Köszönjük a szavazatodat!</h2>
+						{:else if answeredQuestion?.type === 'discussion_board'}
+							<h2 class="mt-4 text-2xl font-extrabold">Beszélgetőtábla kész</h2>
+							<p class="mt-1 text-sm text-slate-500">Köszönjük a részvételt!</p>
 						{:else if feedback.selected_answer === null && answeredQuestion && isManualType(answeredQuestion.type)}
 							<h2 class="mt-4 text-2xl font-extrabold">Nem érkezett válasz</h2>
 							<p class="mt-1 text-sm text-slate-500">Az idő lejárt, a hoszt értékeli a válaszokat.</p>
@@ -954,7 +1270,7 @@
 								<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">A te válaszod</p>
 								<p class="mt-0.5 font-bold {feedback.is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.selected_answer, fbMeta)}</p>
 							</div>
-							{#if feedback.correct_answers.length > 0 || (feedback.metadata && answeredQuestion && ['match', 'drag_and_drop', 'hotspot'].includes(answeredQuestion.type))}
+							{#if feedback.correct_answers.length > 0 || (feedback.metadata && answeredQuestion && ['match', 'drag_and_drop', 'hotspot', 'drop_down', 'labeling', 'graphing', 'multi_part'].includes(answeredQuestion.type))}
 								<div class="rounded-2xl bg-emerald-50 px-4 py-3">
 									<p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Helyes válasz</p>
 									<p class="mt-0.5 font-bold text-emerald-800">{correctText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.correct_answers, fbMeta)}</p>
@@ -1009,7 +1325,7 @@
 					<h2 class="mt-2 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
 						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
-							<video controls src={question.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"></video>
+							<video controls src={question.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
 						{:else}
 							<img src={question.media_url} alt="Dia képe" class="mt-4 max-h-72 rounded-xl object-contain" />
 						{/if}
@@ -1025,6 +1341,90 @@
 						<button type="button" class="btn-primary mt-6 w-full !py-3.5 !text-base" disabled={submitting} onclick={() => submit('seen')}>
 							{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<ArrowRight size={18} />{/if}
 							Tovább
+						</button>
+					{/if}
+				</div>
+			{:else if question.type === 'discussion_board'}
+				<!-- BESZÉLGETŐTÁBLA -->
+				<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
+					<div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+						<span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
+							Beszélgetőtábla · Kérdés {(question.index ?? 0) + 1} / {game.session.question_count}
+						</span>
+						<span>{board?.total_posts ?? 0} bejegyzés</span>
+					</div>
+					<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					{#if question.media_url}
+						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+					{/if}
+
+					{#if boardError}
+						<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{boardError}</p>
+					{/if}
+
+					{#if board}
+						{#if board.can_post && !question.already_answered}
+							<form class="mt-5" onsubmit={submitPost}>
+								<div class="flex flex-col gap-2 sm:flex-row">
+									<input class="input !py-3" maxlength="500" placeholder="Írd meg a véleményed..." bind:value={boardPost} disabled={boardBusy} />
+									<button type="submit" class="btn-primary shrink-0 !py-3" disabled={boardBusy || !boardPost.trim()}>
+										{#if boardBusy}<LoaderCircle class="animate-spin" size={16} />{:else}<Send size={16} />{/if}
+										Bejegyzés
+									</button>
+								</div>
+							</form>
+						{/if}
+
+						{#if board.posts.length === 0}
+							<p class="mt-6 rounded-2xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Még nincs bejegyzés. Legyél te az első!</p>
+						{:else}
+							<ul class="mt-5 space-y-3">
+								{#each board.posts as post (post.id)}
+									<li class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 sm:p-4">
+										<div class="flex items-start gap-3">
+											<span class="text-2xl">{avatarEmoji(post.avatar)}</span>
+											<div class="min-w-0 flex-1">
+												<p class="text-sm font-bold text-slate-800">{post.nickname}</p>
+												<p class="mt-0.5 break-words whitespace-pre-line text-sm text-slate-700">{post.body}</p>
+											</div>
+										</div>
+										<div class="mt-2 flex flex-wrap items-center gap-2">
+											<button type="button" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition {post.liked_by_me ? 'bg-violet-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-violet-50'}" disabled={boardBusy} onclick={() => toggleLike(post.id)}>
+												<ThumbsUp size={13} /> {post.likes}
+											</button>
+											{#if board.allow_comments}
+												<span class="text-xs text-slate-400"><MessageCircle size={13} class="inline" /> {post.comments.length} hozzászólás</span>
+											{/if}
+										</div>
+										{#if board.allow_comments}
+											{#if post.comments.length > 0}
+												<ul class="mt-2 space-y-1.5 border-l-2 border-slate-200 pl-3">
+													{#each post.comments as c (c.id)}
+														<li class="text-sm text-slate-600"><span class="font-semibold text-slate-800">{c.nickname}:</span> {c.body}</li>
+													{/each}
+												</ul>
+											{/if}
+											{#if !question.already_answered}
+												<form class="mt-2 flex gap-2" onsubmit={(e) => submitComment(e, post.id)}>
+													<input class="input !py-1.5 !text-xs" maxlength="300" placeholder="Hozzászólás..." value={boardComment[post.id] ?? ''} oninput={(e) => (boardComment = { ...boardComment, [post.id]: e.currentTarget.value })} disabled={boardBusy} />
+													<button type="submit" class="btn-secondary shrink-0 !px-3 !py-1.5 !text-xs" disabled={boardBusy || !(boardComment[post.id] ?? '').trim()}>Küldés</button>
+												</form>
+											{/if}
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					{/if}
+
+					{#if isHostPaced}
+						<p class="mt-5 flex items-center justify-center gap-2 text-sm text-slate-400">
+							<LoaderCircle class="animate-spin" size={16} /> A hoszt lépteti tovább...
+						</p>
+					{:else if !question.already_answered}
+						<button type="button" class="btn-primary mt-6 w-full !py-3.5 !text-base" disabled={submitting} onclick={() => submit('seen')}>
+							{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<ArrowRight size={18} />{/if}
+							Befejezés
 						</button>
 					{/if}
 				</div>
@@ -1205,7 +1605,7 @@
 								{#each question.options as chip}
 									<button
 										type="button"
-										class="rounded-xl border-2 px-3 py-2 font-semibold transition {activeChip === chip ? 'border-violet-600 bg-violet-600 text-white' : dndSelections.includes(chip) ? 'border-slate-200 bg-slate-100 text-slate-400' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-400'}"
+										class="btn-still rounded-xl border-2 px-3 py-2 font-semibold transition {activeChip === chip ? 'border-violet-600 bg-violet-600 text-white' : dndSelections.includes(chip) ? 'border-slate-200 bg-slate-100 text-slate-400' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-400'}"
 										draggable={!submitting}
 										ondragstart={(e) => e.dataTransfer?.setData('text/plain', chip)}
 										disabled={submitting}
@@ -1221,7 +1621,7 @@
 									{#if i < (question.metadata?.blank_count ?? 0)}
 										<button
 											type="button"
-											class="inline-flex min-w-24 items-center justify-center rounded-xl border-2 border-dashed px-3 py-1.5 text-base font-bold transition {dndSelections[i] ? 'border-violet-500 bg-violet-100 text-violet-800' : activeChip ? 'border-violet-400 bg-white text-violet-600' : 'border-slate-300 bg-white text-slate-400'}"
+											class="btn-still inline-flex min-w-24 items-center justify-center rounded-xl border-2 border-dashed px-3 py-1.5 text-base font-bold transition {dndSelections[i] ? 'border-violet-500 bg-violet-100 text-violet-800' : activeChip ? 'border-violet-400 bg-white text-violet-600' : 'border-slate-300 bg-white text-slate-400'}"
 											disabled={submitting}
 											ondragover={(e) => e.preventDefault()}
 											ondrop={(e) => onChipDrop(i, e)}
@@ -1239,13 +1639,19 @@
 						{:else if question.type === 'hotspot'}
 							<p class="mb-3 text-sm text-slate-500">Kattints a képen arra a pontra, amelyre a kérdés vonatkozik.</p>
 							<div class="relative overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-50">
-								<img
-									src={String(question.metadata?.image_url ?? question.media_url ?? '')}
-									alt="Hotspot kép"
-									class="block w-full cursor-crosshair select-none"
-									draggable="false"
+								<button
+									type="button"
+									class="btn-still block w-full cursor-crosshair border-0 bg-transparent p-0"
 									onclick={hotspotClick}
-								/>
+									aria-label="Válassz pontot a képen"
+								>
+									<img
+										src={String(question.metadata?.image_url ?? question.media_url ?? '')}
+										alt="Hotspot kép"
+										class="block w-full select-none"
+										draggable="false"
+									/>
+								</button>
 								{#if hotspotPick}
 									<span
 										class="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-rose-500 bg-rose-500/30"
@@ -1289,29 +1695,252 @@
 								{#if !recording}
 									<button type="button" class="btn-primary !py-3" disabled={submitting} onclick={startRecording}>
 										{#if question.type === 'video_response'}<Video size={18} />{:else}<Mic size={18} />{/if}
-										{recordedData ? 'Újrafelvétel' : 'Felvétel indítása'}
+										{recordedBlob ? 'Újrafelvétel' : 'Felvétel indítása'}
 									</button>
 								{:else}
 									<button type="button" class="rounded-xl bg-rose-600 px-5 py-3 font-bold text-white" onclick={stopRecording}>
 										■ Leállítás ({recordSec} mp)
 									</button>
 								{/if}
-								{#if recordedData && !recording}
+								{#if recordedBlob && !recording}
 									<button type="button" class="btn-secondary !py-3" disabled={submitting} onclick={submitRecorded}>
 										{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
 										Felvétel beküldése
 									</button>
 								{/if}
 							</div>
-							{#if recordedData && !recording}
+							{#if recordedPreviewUrl && !recording}
 								<div class="mt-4">
 									{#if question.type === 'video_response'}
-										<video controls src={recordedData} class="max-h-64 w-full rounded-xl bg-black"></video>
+										<video controls src={recordedPreviewUrl} class="max-h-64 w-full rounded-xl bg-black"><track kind="captions" /></video>
 									{:else}
-										<audio controls src={recordedData} class="w-full"></audio>
+										<audio controls src={recordedPreviewUrl} class="w-full"></audio>
 									{/if}
 								</div>
 							{/if}
+						{:else if question.type === 'hot_text'}
+							<p class="mb-3 text-sm text-slate-500">Kattints a szöveg azon részeire, amelyekre a kérdés vonatkozik{question.metadata?.partial_scoring !== false ? ' (részpontszám is jár)' : ''}.</p>
+							<div class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">
+								{#each question.options as option, i}
+									{@const active = selectedMulti.includes(i)}
+									<button
+										type="button"
+										class="btn-still inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-base font-semibold transition {active ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-200 bg-white text-slate-800 hover:border-violet-300'}"
+										disabled={submitting}
+										onclick={() => toggleMulti(i)}
+									>
+										<span class="text-[11px] font-bold opacity-60">{i + 1}.</span>
+										{option}
+									</button>
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitMulti}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Kijelölés beküldése
+							</button>
+						{:else if question.type === 'math_response'}
+							<p class="mb-3 text-sm text-slate-500">Írd be a választ számként, törtként vagy kifejezésként (pl. <b>3/2</b>, <b>1.5</b>, <b>x^2-1</b>).{question.metadata?.equivalence !== false ? ' Az egyenértékű alak is elfogadható.' : ''}</p>
+							<form class="flex flex-col gap-3 sm:flex-row" onsubmit={submitMath}>
+								<input class="input !py-3.5 !text-lg" placeholder="Pl. 3/2" maxlength="200" autocomplete="off" disabled={submitting} bind:value={mathText} />
+								<button type="submit" class="btn-primary !py-3.5" disabled={submitting}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Beküldés
+								</button>
+							</form>
+						{:else if question.type === 'graphing'}
+							{@const gmeta = question.metadata ?? {}}
+							{@const grange = Number(gmeta.range ?? 10)}
+							{@const gtype = gmeta.graph_type ?? 'point'}
+							{@const gneed = Number(gmeta.required_points ?? (gtype === 'linear' ? 2 : gtype === 'quadratic' ? 3 : gtype === 'exponential' ? 2 : 1))}
+							{@const gstep = grange >= 20 ? 2 : 1}
+							<p class="mb-3 text-sm text-slate-500">
+								{gtype === 'point' ? 'Kattints a grafikon azon pontjára, ahová a megoldás esik.' : gtype === 'linear' ? 'Jelölj meg 2 pontot az egyenesen.' : gtype === 'quadratic' ? 'Jelölj meg 3 pontot a parabolán.' : 'Jelölj meg 2 pontot a görbén.'}
+								({graphPoints.length} / {gneed} pont)
+							</p>
+							<button type="button" class="block aspect-square w-full max-w-md cursor-crosshair touch-none overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-0" onclick={graphClick} aria-label="Grafikon – kattints a pont megjelöléséhez">
+							<svg viewBox="0 0 100 100" class="pointer-events-none block h-full w-full select-none" aria-hidden="true">
+								{#each Array.from({ length: Math.round((2 * grange) / gstep) + 1 }) as _, gi}
+									{@const val = -grange + gi * gstep}
+									{@const pos = ((val + grange) / (2 * grange)) * 100}
+									<line x1={pos} y1="0" x2={pos} y2="100" stroke={val === 0 ? '#94a3b8' : '#e2e8f0'} stroke-width={val === 0 ? 0.7 : 0.3} />
+									<line x1="0" y1={100 - pos} x2="100" y2={100 - pos} stroke={val === 0 ? '#94a3b8' : '#e2e8f0'} stroke-width={val === 0 ? 0.7 : 0.3} />
+								{/each}
+								{#each graphPoints as gp}
+									<circle cx={((gp.x + grange) / (2 * grange)) * 100} cy={((grange - gp.y) / (2 * grange)) * 100} r="1.7" fill="#7c3aed" />
+								{/each}
+							</svg>
+							</button>
+							<p class="mt-1 text-xs text-slate-400">Tartomány: -{grange} … +{grange} (x és y tengely)</p>
+							<div class="mt-3 flex flex-wrap gap-2">
+								<button type="button" class="btn-secondary !py-2" disabled={submitting || graphPoints.length === 0} onclick={() => (graphPoints = [])}>Törlés</button>
+								<button type="button" class="btn-primary !py-2" disabled={submitting || graphPoints.length !== gneed} onclick={submitGraphing}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Grafikon beküldése
+								</button>
+							</div>
+						{:else if question.type === 'categorize'}
+							{@const cgroups = Array.isArray(question.metadata?.groups) ? question.metadata!.groups! : []}
+							{@const citems = Array.isArray(question.metadata?.items) ? question.metadata!.items! : []}
+							<p class="mb-3 text-sm text-slate-500">Kattints egy elemre, majd arra a csoportra, ahová tartozik. Kattints újra egy csoportra, ha át szeretnéd tenni.</p>
+							<div class="space-y-1">
+								{#each citems as it, i}
+									{@const assigned = catAssign[i] ?? -1}
+									<button
+										type="button"
+										class="btn-still mr-2 mb-2 inline-flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {activeCatItem === i ? 'border-violet-600 bg-violet-600 text-white' : assigned >= 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-300'}"
+										draggable={!submitting}
+										ondragstart={(e) => e.dataTransfer?.setData('text/plain', String(i))}
+										disabled={submitting}
+										onclick={() => (activeCatItem = activeCatItem === i ? null : i)}
+									>
+										{itemText(it)}
+										{#if assigned >= 0 && activeCatItem !== i}<span class="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cgroups[assigned]}</span>{/if}
+									</button>
+								{/each}
+							</div>
+							<div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+								{#each cgroups as groupName, gi}
+									<button
+										type="button"
+										class="btn-still rounded-2xl border-2 border-dashed p-3 text-left transition {activeCatItem !== null ? 'border-violet-400 bg-violet-50/60 hover:bg-violet-50' : 'border-slate-200 bg-slate-50'}"
+										disabled={submitting}
+										ondragover={(e) => e.preventDefault()}
+										ondrop={(e) => { e.preventDefault(); const raw = e.dataTransfer?.getData('text/plain') ?? ''; const idx = parseInt(raw, 10); if (Number.isFinite(idx)) assignCat(idx, gi); }}
+										onclick={() => { if (activeCatItem !== null) assignCat(activeCatItem, gi); }}
+									>
+										<p class="text-sm font-bold text-slate-800">{groupName}</p>
+										{#if activeCatItem !== null}
+											<p class="mt-1 text-xs text-slate-500">Kattints ide a(z) „{itemText(citems[activeCatItem])}” elemhez</p>
+										{/if}
+									</button>
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitCategorize}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Kategorizálás beküldése
+							</button>
+						{:else if question.type === 'drop_down'}
+							{@const dmeta = question.metadata ?? {}}
+							{@const dtemplate = String(dmeta.template ?? '')}
+							{@const dcount = Number(dmeta.blank_count ?? 0)}
+							{@const dblanks = Array.isArray(dmeta.dropdown_blanks) ? dmeta.dropdown_blanks : []}
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">
+								{#each dtemplate.split('___') as part, i}
+									<span class="whitespace-pre-line">{part}</span>
+									{#if i < dcount}
+										<select
+											class="input !w-auto !py-1.5 !text-base"
+											value={ddChoice[i] ?? ''}
+											disabled={submitting}
+											onchange={(e) => { const next = [...ddChoice]; next[i] = e.currentTarget.value; ddChoice = next; }}
+											aria-label={`${i + 1}. hely`}
+										>
+											<option value="" disabled>Válassz...</option>
+											{#each (Array.isArray(dblanks[i]?.options) ? dblanks[i]!.options! : []) as opt}
+												<option value={opt}>{opt}</option>
+											{/each}
+										</select>
+									{/if}
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitDropDown}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Válaszok beküldése
+							</button>
+						{:else if question.type === 'labeling'}
+							{@const lmeta = question.metadata ?? {}}
+							{@const lpins = Array.isArray(lmeta.pins) ? lmeta.pins : []}
+							<p class="mb-3 text-sm text-slate-500">Húzd a címkét a megfelelő pontra, vagy kattints egy címkére, majd egy pontra.</p>
+							<div class="relative overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-50">
+								<img src={String(lmeta.image_url ?? question.media_url ?? '')} alt="Feliratozandó kép" class="block w-full select-none" draggable="false" />
+								{#each lpins as pin, pi}
+									<button
+										type="button"
+										class="btn-still absolute flex min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 px-2 py-1 text-xs font-bold shadow-md transition {labelAssign[pi] ? 'border-emerald-600 bg-emerald-500 text-white' : 'border-violet-500 bg-white text-violet-700 hover:bg-violet-50'}"
+										style="left: {pin.x}%; top: {pin.y}%;"
+										disabled={submitting}
+										ondragover={(e) => e.preventDefault()}
+										ondrop={(e) => onPinDrop(pi, e)}
+										onclick={() => pinClick(pi)}
+										aria-label={`${pi + 1}. pont`}
+									>
+										{labelAssign[pi] || pi + 1}
+									</button>
+								{/each}
+							</div>
+							<div class="mt-4 flex flex-wrap gap-2">
+								{#each question.options as option}
+									{@const used = labelAssign.includes(option)}
+									<button
+										type="button"
+										class="btn-still rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {activeLabel === option ? 'border-violet-600 bg-violet-600 text-white' : used ? 'border-slate-200 bg-slate-100 text-slate-400' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-400'}"
+										draggable={!submitting && !used}
+										ondragstart={(e) => e.dataTransfer?.setData('text/plain', option)}
+										disabled={submitting || used}
+										onclick={() => (activeLabel = activeLabel === option ? null : option)}
+									>
+										{option}
+									</button>
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitLabeling}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Feliratok beküldése
+							</button>
+						{:else if question.type === 'multi_part'}
+							{@const mpMeta = question.metadata ?? {}}
+							{@const mpList = Array.isArray(mpMeta.parts) ? (mpMeta.parts as MultiPartQuestion[]) : []}
+							<div class="space-y-4">
+								{#each mpList as part, pi}
+									<div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 text-left sm:p-4">
+										<p class="flex items-start gap-2 text-sm font-bold text-slate-800">
+											<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-xs text-white">{String.fromCharCode(65 + pi)}</span>
+											<span class="min-w-0 flex-1">{part.question_text}</span>
+										</p>
+										{#if part.type === 'multiple_choice' || part.type === 'true_false'}
+											<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+												{#each part.options as opt, oi}
+													<button
+														type="button"
+														class="btn-still rounded-xl border-2 px-3 py-2 text-left text-sm font-semibold transition {mpSingle[pi] === oi ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-200 bg-white text-slate-800 hover:border-violet-300'}"
+														disabled={submitting}
+														onclick={() => { const next = [...mpSingle]; next[pi] = oi; mpSingle = next; }}
+													>
+														{oi + 1}. {opt}
+													</button>
+												{/each}
+											</div>
+										{:else if part.type === 'multiple_select'}
+											<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+												{#each part.options as opt, oi}
+													{@const active = (mpMulti[pi] ?? []).includes(oi)}
+													<button
+														type="button"
+														class="btn-still rounded-xl border-2 px-3 py-2 text-left text-sm font-semibold transition {active ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-200 bg-white text-slate-800 hover:border-violet-300'}"
+														disabled={submitting}
+														onclick={() => { const cur = mpMulti[pi] ?? []; const next = [...mpMulti]; next[pi] = cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi].sort((a, b) => a - b); mpMulti = next; }}
+													>
+														{oi + 1}. {opt}
+													</button>
+												{/each}
+											</div>
+										{:else}
+											<input
+												class="input mt-3 !py-2.5"
+												placeholder={part.type === 'math_response' ? 'Pl. 3/2' : 'Írd be a választ...'}
+												maxlength={part.type === 'math_response' ? 200 : 300}
+												disabled={submitting}
+												value={mpText[pi] ?? ''}
+												oninput={(e) => { const next = [...mpText]; next[pi] = e.currentTarget.value; mpText = next; }}
+											/>
+										{/if}
+									</div>
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitMultiPart}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Válaszok beküldése
+							</button>
 						{:else}
 							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 								{#each question.options as option, i}
@@ -1324,7 +1953,7 @@
 										{@const active = selectedMulti.includes(i)}
 										<button
 											type="button"
-											class="flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {active ? 'ring-4 ring-slate-900/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'}"
+											class="btn-still flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {active ? 'ring-4 ring-slate-900/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'}"
 											disabled={submitting}
 											onclick={() => toggleMulti(i)}
 										>
@@ -1335,7 +1964,7 @@
 									{:else}
 										<button
 											type="button"
-											class="flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {selectedSingle === i ? 'ring-4 ring-slate-900/60' : 'opacity-90 hover:opacity-100'}"
+											class="btn-still flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {selectedSingle === i ? 'ring-4 ring-slate-900/60' : 'opacity-90 hover:opacity-100'}"
 											disabled={submitting}
 											onclick={() => chooseSingle(i)}
 										>
@@ -1359,17 +1988,17 @@
 					</div>
 				</div>
 
-				{#if game.session.powerups_enabled && !question.already_answered && isOptionType(question.type) && question.type !== 'poll'}
+				{#if game.session.powerups_enabled && !question.already_answered && isRevealableType(question.type)}
 					<div class="mt-4 flex flex-col items-center gap-2 text-xs">
 						{#if doubleActive}
 							<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3 py-1.5 font-bold text-slate-900">
 								<Zap size={13} /> 2x pont aktív a kérdésre
 							</span>
 						{/if}
-						{#if game.participant.powerups.length > 0}
+						{#if usablePowerups.length > 0}
 							<div class="flex flex-wrap items-center justify-center gap-2">
 								<span class="text-violet-200">Bónuszaid (kattints a használathoz):</span>
-								{#each game.participant.powerups as pu}
+								{#each usablePowerups as pu}
 									<button
 										type="button"
 										class="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold text-amber-200 transition hover:bg-white/25 disabled:opacity-50"

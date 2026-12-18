@@ -3,7 +3,10 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 Request::requireMethod('POST');
-Auth::requireUser();
+$user = Auth::requireUser();
+$ip = client_ip();
+RateLimiter::hit('ai_generate_user', (string) $user['id'], 10, 600, 600, 'Túl sok AI generálás.');
+RateLimiter::hit('ai_generate_ip', $ip, 20, 600, 600, 'Túl sok AI generálás.');
 
 $body = Request::body();
 $topic = clean_text((string) ($body['topic'] ?? ''), 500);

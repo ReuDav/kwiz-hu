@@ -81,16 +81,31 @@ function client_ip(): string
     return is_string($ip) && $ip !== '' ? $ip : 'unknown';
 }
 
-/** Egyedi 6 jegyű belépőkód generálása. */
+/** Egyedi 5 jegyű belépőkód generálása. */
 function generate_join_code(PDO $db): string
 {
     $stmt = $db->prepare('SELECT 1 FROM sessions WHERE join_code = ? LIMIT 1');
-    for ($i = 0; $i < 30; $i++) {
-        $code = (string) random_int(100000, 999999);
+    for ($i = 0; $i < 50; $i++) {
+        $code = random_join_code();
         $stmt->execute([$code]);
         if ($stmt->fetchColumn() === false) {
             return $code;
         }
     }
     throw new RuntimeException('Nem sikerült egyedi belépőkódot generálni.');
+}
+
+/** 5 jegyű kód; 70% eséllyel két szomszédos számjegye azonos a könnyebb beírás miatt. */
+function random_join_code(): string
+{
+    if (random_int(1, 10) <= 7) {
+        $digits = [random_int(1, 9)];
+        for ($i = 1; $i < 5; $i++) {
+            $digits[] = random_int(0, 9);
+        }
+        $pos = random_int(0, 3);
+        $digits[$pos + 1] = $digits[$pos];
+        return implode('', $digits);
+    }
+    return (string) random_int(10000, 99999);
 }

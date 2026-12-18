@@ -1,5 +1,39 @@
 @import 'tailwindcss';
 
+/* Saját tárhelyű betűtípusok (nincs külső Google Fonts kérés) */
+@font-face {
+	font-family: 'Outfit';
+	font-style: normal;
+	font-weight: 400 800;
+	font-display: swap;
+	src: url('/fonts/outfit-var-latin.woff2') format('woff2');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Outfit';
+	font-style: normal;
+	font-weight: 400 800;
+	font-display: swap;
+	src: url('/fonts/outfit-var-latin-ext.woff2') format('woff2');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: italic;
+	font-weight: 900;
+	font-display: swap;
+	src: url('/fonts/barlow-900-italic-latin.woff2') format('woff2');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: italic;
+	font-weight: 900;
+	font-display: swap;
+	src: url('/fonts/barlow-900-italic-latin-ext.woff2') format('woff2');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 @theme {
 	--font-sans: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
 }
@@ -20,26 +54,68 @@
 		background-color: #ddd6fe;
 		color: #2e1065;
 	}
+	a,
+	button,
+	input,
+	select,
+	textarea,
+	summary,
+	tr,
+	[role='button'] {
+		transition:
+			transform 0.2s ease,
+			background-color 0.2s ease,
+			border-color 0.2s ease,
+			color 0.2s ease,
+			box-shadow 0.2s ease,
+			opacity 0.2s ease;
+	}
+	@media (hover: hover) {
+		button:not(:disabled):not(.btn-still):hover {
+			transform: translateY(-1px);
+		}
+	}
+	button:not(:disabled):not(.btn-still):active {
+		transform: translateY(0) scale(0.98);
+	}
 }
 
 @layer components {
 	.card {
-		@apply rounded-3xl border border-slate-200/70 bg-white/80 backdrop-blur-xl;
+		@apply rounded-3xl border border-slate-200/70 bg-white/90;
 		box-shadow:
 			0 1px 2px rgba(15, 23, 42, 0.04),
 			0 12px 32px -16px rgba(76, 29, 149, 0.18);
+		transition:
+			transform 0.25s ease,
+			box-shadow 0.25s ease,
+			border-color 0.25s ease,
+			background-color 0.25s ease;
 	}
 	.btn-primary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition duration-200 hover:-translate-y-px hover:shadow-violet-600/30 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:shadow-violet-600/30 disabled:cursor-not-allowed disabled:opacity-50;
+		background-size: 200% 100%;
+	}
+	.btn-primary:not(:disabled):hover {
+		background-position: 100% 0;
 	}
 	.btn-secondary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/85 px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur transition duration-200 hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/90 px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50;
 	}
 	.btn-danger {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50;
 	}
 	.btn-ghost {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition duration-200 hover:bg-white/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
+	}
+	:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) {
+		transition:
+			transform 0.2s ease,
+			box-shadow 0.2s ease,
+			background-color 0.2s ease,
+			background-position 0.35s ease,
+			border-color 0.2s ease,
+			color 0.2s ease;
 	}
 	.input {
 		@apply w-full rounded-xl border border-slate-200 bg-white/90 px-4 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-500/10;
@@ -48,11 +124,97 @@
 		@apply mb-1.5 block text-sm font-medium text-slate-700;
 	}
 	.logo-word {
+		display: inline-block;
 		font-family: 'Barlow', var(--font-sans);
 		font-weight: 900;
 		font-style: italic;
 		letter-spacing: -0.02em;
-		line-height: 1;
+		line-height: 1.1;
+		padding-right: 0.14em;
+		margin-right: -0.14em;
+		background-image: linear-gradient(90deg, #7c3aed 0%, #a855f7 35%, #d946ef 70%, #ec4899 100%);
+		background-size: 200% 100%;
+		background-position: 100% 0;
+		background-repeat: no-repeat;
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: #0f172a;
+		transition:
+			color 0.35s ease,
+			background-position 0.35s ease;
+	}
+	.logo-word .logo-accent {
+		color: transparent;
+	}
+	a:hover .logo-word,
+	a:focus-visible .logo-word,
+	.logo-word:hover {
+		color: transparent;
+		background-position: 0% 0;
+	}
+}
+
+/* Oldalváltás, felugró ablakok és legördülő menük animációi.
+   Fontos: nincs fill-mode (both), különben a transform a animáció után is
+   megmarad, és a fixed helyzetű felugró ablakok az oldalhoz igazodnak. */
+.page-enter {
+	animation: page-enter 0.22s ease;
+}
+
+.modal-overlay {
+	animation: modal-fade 0.18s ease;
+}
+
+.modal-panel {
+	background-color: #ffffff;
+	animation: modal-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.menu-pop {
+	background-color: #ffffff;
+	transform-origin: top center;
+	animation: menu-pop 0.16s ease;
+}
+
+@keyframes page-enter {
+	from {
+		opacity: 0.55;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes modal-fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes modal-pop {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes menu-pop {
+	from {
+		opacity: 0;
+		transform: translateY(-6px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
 	}
 }
 
@@ -60,12 +222,11 @@
 .blob {
 	position: absolute;
 	border-radius: 9999px;
-	filter: blur(80px);
+	filter: blur(72px);
 	opacity: 0.5;
 	will-change: transform;
-	animation:
-		blob-float 26s ease-in-out infinite alternate,
-		blob-hue 34s linear infinite;
+	pointer-events: none;
+	animation: blob-float 26s ease-in-out infinite alternate;
 }
 
 .blob-1 {
@@ -74,7 +235,7 @@
 	width: 36rem;
 	height: 36rem;
 	background: radial-gradient(circle at 35% 35%, #a78bfa, #6366f1 62%, transparent 78%);
-	animation-duration: 24s, 30s;
+	animation-duration: 24s;
 }
 
 .blob-2 {
@@ -83,8 +244,8 @@
 	width: 34rem;
 	height: 34rem;
 	background: radial-gradient(circle at 35% 35%, #fb7185, #f472b6 60%, transparent 78%);
-	animation-duration: 30s, 38s;
-	animation-delay: -8s, -10s;
+	animation-duration: 30s;
+	animation-delay: -8s;
 }
 
 .blob-3 {
@@ -93,8 +254,8 @@
 	width: 38rem;
 	height: 38rem;
 	background: radial-gradient(circle at 40% 40%, #38bdf8, #22d3ee 60%, transparent 78%);
-	animation-duration: 28s, 36s;
-	animation-delay: -15s, -6s;
+	animation-duration: 28s;
+	animation-delay: -15s;
 }
 
 .blob-4 {
@@ -103,8 +264,8 @@
 	width: 30rem;
 	height: 30rem;
 	background: radial-gradient(circle at 40% 40%, #fbbf24, #fb923c 55%, transparent 76%);
-	animation-duration: 32s, 42s;
-	animation-delay: -4s, -20s;
+	animation-duration: 32s;
+	animation-delay: -4s;
 	opacity: 0.4;
 }
 
@@ -123,17 +284,28 @@
 	}
 }
 
-@keyframes blob-hue {
-	from {
-		filter: blur(80px) hue-rotate(0deg);
-	}
-	to {
-		filter: blur(80px) hue-rotate(360deg);
-	}
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.blob {
+	.blob,
+	.page-enter,
+	.modal-overlay,
+	.modal-panel,
+	.menu-pop {
 		animation: none;
+	}
+	a,
+	button,
+	input,
+	select,
+	textarea,
+	summary,
+	tr,
+	[role='button'],
+	.card,
+	.logo-word {
+		transition: none;
+	}
+	button:hover,
+	button:active {
+		transform: none;
 	}
 }

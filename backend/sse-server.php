@@ -61,7 +61,7 @@ function sse_origin_allowed(string $origin): bool
         return false;
     }
     $allowed = (array) config('cors.allowed_origins', []);
-    return in_array('*', $allowed, true) || in_array($origin, $allowed, true);
+    return in_array($origin, $allowed, true);
 }
 
 /** Munkamenet-szintű ujjlenyomat: bármely változás (csatlakozás, válasz, pont, kérdés) módosítja. */
@@ -79,7 +79,19 @@ function sse_session_base(PDO $db, int $sessionId): string
     $stmt->execute([$sessionId]);
     $responses = $stmt->fetch(PDO::FETCH_NUM) ?: [];
 
-    return sha1(implode('|', array_map('strval', array_merge($session, $participants, $responses))));
+    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(id),0) FROM discussion_posts WHERE session_id = ?');
+    $stmt->execute([$sessionId]);
+    $posts = $stmt->fetch(PDO::FETCH_NUM) ?: [];
+
+    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(dc.id),0) FROM discussion_comments dc JOIN discussion_posts dp ON dp.id = dc.post_id WHERE dp.session_id = ?');
+    $stmt->execute([$sessionId]);
+    $comments = $stmt->fetch(PDO::FETCH_NUM) ?: [];
+
+    $stmt = $db->prepare('SELECT COUNT(*) FROM discussion_likes dl JOIN discussion_posts dp ON dp.id = dl.post_id WHERE dp.session_id = ?');
+    $stmt->execute([$sessionId]);
+    $likes = $stmt->fetch(PDO::FETCH_NUM) ?: [];
+
+    return sha1(implode('|', array_map('strval', array_merge($session, $participants, $responses, $posts, $comments, $likes))));
 }
 
 /** Játékos saját állapotának ujjlenyomata (power-up használat, saját időzítő, sorozat stb.). */
@@ -174,7 +186,7 @@ function sse_handle_request($sock, string $headerBlock, PDO $db, string $host): 
         . "Cache-Control: no-cache, no-transform\r\n"
         . "Connection: keep-alive\r\n"
         . "X-Accel-Buffering: no\r\n";
-    if ($origin !== '') {
+    if ($origin !== '' && sse_origin_allowed($origin)) {
         $headers .= 'Access-Control-Allow-Origin: ' . $origin . "\r\nVary: Origin\r\n";
     }
     $hello = "retry: 2000\n"

@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError, SSE_BASE } from '$lib/api';
 	import { auth } from '$lib/stores/auth.svelte';
-	import type { HostParticipant, HostState, LeaderboardEntry } from '$lib/types';
+	import type { HostParticipant, HostState, LeaderboardEntry, MultiPartQuestion } from '$lib/types';
 	import { avatarEmoji } from '$lib/avatars';
 	import { isOptionType, isRevealableType } from '$lib/questions';
 	import Leaderboard from '$components/Leaderboard.svelte';
@@ -223,6 +223,18 @@
 		if (!currentQuestion || currentQuestion.type === 'poll') return false;
 		return currentQuestion.correct_answers.some((c) => typeof c === 'number' && c === index);
 	}
+
+	function itemLabel(it: unknown): string {
+		if (typeof it === 'string') return it;
+		if (it && typeof it === 'object' && 'text' in it) return String((it as { text: unknown }).text ?? '');
+		return '';
+	}
+
+	function partAnswer(p: MultiPartQuestion): string {
+		if (p.type === 'multiple_choice' || p.type === 'true_false') return p.options[Number(p.correct_answers?.[0])] ?? '?';
+		if (p.type === 'multiple_select') return (p.correct_answers ?? []).map((c) => p.options[Number(c)] ?? '').join(', ');
+		return (p.correct_answers ?? []).map(String).join(' / ');
+	}
 </script>
 
 <div class="min-h-screen bg-slate-900 text-white">
@@ -392,7 +404,7 @@
 											<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">Szüneteltetve</span>
 										{/if}
 									</span>
-									{#if currentQuestion.type !== 'slide'}
+									{#if currentQuestion.type !== 'slide' && currentQuestion.type !== 'discussion_board'}
 										<span class="flex items-center gap-3 text-xs text-slate-500">
 											<span class="flex items-center gap-1"><Clock size={13} /> {currentQuestion.time_limit} mp</span>
 											<span class="flex items-center gap-1"><Users size={13} /> {hs.stats.answered} / {hs.stats.total} válaszolt</span>
@@ -402,7 +414,11 @@
 
 								<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{currentQuestion.question_text}</h2>
 								{#if currentQuestion.media_url}
-									<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+									{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(currentQuestion.media_url) || currentQuestion.media_url.includes('/video/')}
+										<video controls src={currentQuestion.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
+									{:else}
+										<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+									{/if}
 								{/if}
 
 								{#if isOptionType(currentQuestion.type)}
@@ -466,6 +482,68 @@
 												style="left: {z.x}%; top: {z.y}%; width: {z.radius * 2}%; aspect-ratio: 1;"
 											></span>
 										{/if}
+									</div>
+								{:else if currentQuestion.type === 'hot_text'}
+									<div class="mt-6 flex flex-wrap gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										{#each currentQuestion.options as option, i}
+											{@const ok = currentQuestion.correct_answers.some((c) => Number(c) === i)}
+											<span class="rounded-xl border-2 px-3 py-1.5 text-sm font-semibold {ok ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-200 bg-white text-slate-500'}">{option}</span>
+										{/each}
+									</div>
+								{:else if currentQuestion.type === 'math_response'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Elfogadott helyes válaszok</p>
+										<p class="mt-1 text-lg font-bold text-emerald-800">{currentQuestion.correct_answers.map(String).join(' / ')}</p>
+									</div>
+								{:else if currentQuestion.type === 'graphing'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes pontok</p>
+										<p class="mt-1 text-lg font-bold text-emerald-800">
+											{(Array.isArray(currentQuestion.metadata?.correct_points) ? currentQuestion.metadata.correct_points : []).map((p) => `(${p.x}; ${p.y})`).join(', ')}
+										</p>
+									</div>
+								{:else if currentQuestion.type === 'categorize'}
+									{@const cgroups = Array.isArray(currentQuestion.metadata?.groups) ? currentQuestion.metadata.groups : []}
+									{@const citems = Array.isArray(currentQuestion.metadata?.items) ? currentQuestion.metadata.items : []}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes csoportosítás</p>
+										<ul class="mt-2 space-y-1 text-emerald-800">
+											{#each cgroups as g, gi}
+												<li class="font-semibold">{g}: <span class="font-normal">{citems.filter((_, ii) => Number(currentQuestion.correct_answers[ii]) === gi).map(itemLabel).join(', ')}</span></li>
+											{/each}
+										</ul>
+									</div>
+								{:else if currentQuestion.type === 'drop_down'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Megoldás</p>
+										<p class="mt-1 text-lg font-bold text-emerald-800">{String(currentQuestion.metadata?.template ?? '')}</p>
+										<ol class="mt-2 list-decimal space-y-1 pl-5 text-emerald-800">
+											{#each (Array.isArray(currentQuestion.metadata?.dropdown_blanks) ? currentQuestion.metadata.dropdown_blanks : []) as b}
+												<li class="font-semibold">{Array.isArray(b.accepted) ? b.accepted.join(' / ') : ''}</li>
+											{/each}
+										</ol>
+									</div>
+								{:else if currentQuestion.type === 'labeling'}
+									<div class="relative mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Feliratozandó kép" class="block w-full" />
+										{#each (Array.isArray(currentQuestion.metadata?.labels) ? currentQuestion.metadata.labels : []) as label, li}
+											<span class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-600 bg-emerald-500 px-2 py-1 text-xs font-bold text-white shadow" style="left: {label.x}%; top: {label.y}%;">{li + 1}. {label.text}</span>
+										{/each}
+									</div>
+								{:else if currentQuestion.type === 'discussion_board'}
+									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-slate-700">
+										<p class="font-bold text-violet-700">Beszélgetőtábla</p>
+										<p class="mt-1">A játékosok bejegyzéseket írnak, lájkolhatnak és hozzászólhatnak. Automatikus pontozás nincs.</p>
+									</div>
+								{:else if currentQuestion.type === 'multi_part'}
+									{@const mpParts = Array.isArray(currentQuestion.metadata?.parts) ? (currentQuestion.metadata.parts as MultiPartQuestion[]) : []}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Részek és helyes válaszok</p>
+										<ol class="mt-2 space-y-2 text-emerald-800">
+											{#each mpParts as part, pi}
+												<li><span class="font-bold">{String.fromCharCode(65 + pi)}.</span> {part.question_text} <span class="font-semibold">→ {partAnswer(part)}</span></li>
+											{/each}
+										</ol>
 									</div>
 								{:else if currentQuestion.type === 'slide'}
 									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4">
