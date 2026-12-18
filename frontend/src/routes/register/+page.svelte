@@ -34,9 +34,9 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-md flex-col px-4 py-14">
-	<div class="card p-8">
-		<h1 class="text-2xl font-extrabold text-slate-900">Hoszt fiók létrehozása</h1>
+<div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
+	<div class="card p-5 sm:p-8">
+		<h1 class="text-xl font-extrabold text-slate-900 sm:text-2xl">Hoszt fiók létrehozása</h1>
 		<p class="mt-1 text-sm text-slate-500">A kvízek készítéséhez és hosztolásához hoszt fiók kell.</p>
 
 		<form class="mt-6 space-y-4" onsubmit={submit}>

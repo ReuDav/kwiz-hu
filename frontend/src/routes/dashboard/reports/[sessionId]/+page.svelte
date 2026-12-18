@@ -127,10 +127,10 @@
 	}
 </script>
 
-<div class="mx-auto max-w-6xl px-4 py-8">
+<div class="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<a href="/dashboard" class="btn-ghost !px-2"><ArrowLeft size={16} /> Irányítópult</a>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			<button type="button" class="btn-secondary" onclick={load}><RefreshCw size={16} /> Frissítés</button>
 			{#if report}
 				<a href={exportUrl} class="btn-primary" download><Download size={16} /> CSV export</a>
@@ -144,7 +144,7 @@
 		<p class="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
 	{:else if report}
 		<div class="mt-6">
-			<h1 class="text-2xl font-extrabold text-slate-900">{report.quiz.title}</h1>
+			<h1 class="break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{report.quiz.title}</h1>
 			<p class="mt-1 text-sm text-slate-500">
 				Riport · Kód: <span class="font-mono font-bold tracking-widest text-violet-700">{report.session.join_code}</span>
 				· {report.session.mode === 'assigned' ? 'Kiadott munkamenet' : 'Élő játék'}
@@ -154,12 +154,12 @@
 
 		<!-- Dobogó -->
 		{#if report.podium.length > 0}
-			<div class="mt-8 grid items-end gap-4 sm:grid-cols-3">
+			<div class="mt-8 grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
 				{#each podiumOrder as player (player.participant_id)}
 					<div class="card flex flex-col items-center p-5 text-center {player.rank === 1 ? 'sm:order-2 sm:pb-8 ring-2 ring-amber-300' : player.rank === 2 ? 'sm:order-1' : 'sm:order-3'}">
 						<p class="text-4xl">{medal(player.rank)}</p>
 						<p class="mt-2 text-5xl">{avatarEmoji(player.avatar)}</p>
-						<p class="mt-2 truncate text-lg font-bold text-slate-900">{player.nickname}</p>
+						<p class="mt-2 w-full truncate text-lg font-bold text-slate-900">{player.nickname}</p>
 						<p class="text-2xl font-extrabold text-violet-700">{player.score}</p>
 						<p class="text-xs text-slate-500">pont · {player.accuracy}% pontosság</p>
 					</div>
@@ -168,22 +168,22 @@
 		{/if}
 
 		<!-- Metrikák -->
-		<div class="mt-6 grid gap-4 sm:grid-cols-3">
-			<div class="card flex items-center gap-4 p-5">
+		<div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={22} /></div>
 				<div>
 					<p class="text-xs uppercase tracking-wide text-slate-400">Résztvevők</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.participant_count}</p>
 				</div>
 			</div>
-			<div class="card flex items-center gap-4 p-5">
+			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Target size={22} /></div>
 				<div>
 					<p class="text-xs uppercase tracking-wide text-slate-400">Átlagos pontosság</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.avg_accuracy}%</p>
 				</div>
 			</div>
-			<div class="card flex items-center gap-4 p-5">
+			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-700"><TrendingDown size={22} /></div>
 				<div class="min-w-0">
 					<p class="text-xs uppercase tracking-wide text-slate-400">Legnehezebb kérdés</p>
@@ -260,7 +260,7 @@
 		<!-- Kézi pontozás -->
 		{@const manualQuestions = report.questions.filter((q) => MANUAL_TYPES.includes(q.type))}
 		{#if manualQuestions.length > 0}
-			<div class="card mt-6 p-5">
+			<div class="card mt-6 p-4 sm:p-5">
 				<h2 class="font-bold text-slate-900">Kézi pontozás</h2>
 				<p class="mt-1 text-xs text-slate-500">Nyitott, rajz-, hang- és videóválaszok értékelése. A pontszám 0 és a kérdés maximális pontszáma között lehet.</p>
 				{#if gradeMsg}<p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{gradeMsg}</p>{/if}
@@ -327,7 +327,7 @@
 
 		<!-- Kérdésenkénti pontosság -->
 		{#if report.questions.length > 0}
-			<div class="card mt-6 p-5">
+			<div class="card mt-6 p-4 sm:p-5">
 				<h2 class="mb-4 font-bold text-slate-900">Kérdések pontossága</h2>
 				<div class="space-y-3">
 					{#each report.questions as q, i}

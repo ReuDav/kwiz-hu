@@ -73,10 +73,10 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-md flex-col px-4 py-14">
-	<div class="card p-8">
+<div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
+	<div class="card p-5 sm:p-8">
 		{#if step === 'credentials'}
-			<h1 class="text-2xl font-extrabold text-slate-900">Belépés hosztként</h1>
+			<h1 class="text-xl font-extrabold text-slate-900 sm:text-2xl">Belépés hosztként</h1>
 			<p class="mt-1 text-sm text-slate-500">Jelentkezz be a kvízeid és munkameneteid kezeléséhez.</p>
 
 			<form class="mt-6 space-y-4" onsubmit={submit}>
@@ -85,7 +85,7 @@
 					<input id="email" class="input" type="email" required autocomplete="email" bind:value={email} placeholder="te@pelda.hu" />
 				</div>
 				<div>
-					<div class="flex items-center justify-between gap-2">
+					<div class="flex flex-wrap items-center justify-between gap-x-2">
 						<label class="label" for="password">Jelszó</label>
 						<a href="/forgot-password" class="mb-1.5 text-xs font-semibold text-violet-700 hover:underline">Elfelejtettem a jelszavam?</a>
 					</div>
@@ -102,8 +102,8 @@
 				</button>
 			</form>
 		{:else}
-			<h1 class="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-				<ShieldCheck class="text-violet-600" size={24} /> Kétfaktoros megerősítés
+			<h1 class="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+				<ShieldCheck class="shrink-0 text-violet-600" size={24} /> Kétfaktoros megerősítés
 			</h1>
 			<p class="mt-1 text-sm text-slate-500">
 				Írd be a 6 jegyű kódot az authenticator alkalmazásból, vagy használj egy tartalék kódot.

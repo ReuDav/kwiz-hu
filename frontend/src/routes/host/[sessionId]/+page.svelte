@@ -227,7 +227,7 @@
 
 <div class="min-h-screen bg-slate-900 text-white">
 	<header class="border-b border-white/10 bg-slate-950/60">
-		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4 sm:py-4">
 			<div class="flex min-w-0 items-center gap-3">
 				<a href="/dashboard" class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20" aria-label="Vissza">
 					<ArrowLeft size={18} />
@@ -247,7 +247,7 @@
 				{#if hs && hs.session.status !== 'finished'}
 					<button
 						type="button"
-						class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+						class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50 sm:px-4 sm:text-sm"
 						disabled={busy}
 						onclick={() => action('/sessions/end.php')}
 					>
@@ -255,7 +255,7 @@
 					</button>
 				{/if}
 				{#if hs && hs.session.status === 'finished'}
-					<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700">
+					<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-700 sm:px-4 sm:text-sm">
 						<BarChart3 size={15} /> Riport megnyitása
 					</a>
 				{/if}
@@ -263,9 +263,9 @@
 		</div>
 	</header>
 
-	<main class="mx-auto max-w-6xl px-4 py-8">
+	<main class="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
 		{#if fatal}
-			<div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
+			<div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-center sm:p-8">
 				<p class="text-rose-200">{fatal}</p>
 				<a href="/dashboard" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900">
 					Vissza az irányítópultra
@@ -280,11 +280,11 @@
 
 			<!-- VÁRAKOZÓ TEREM -->
 			{#if hs.session.status === 'waiting'}
-				<div class="grid gap-6 lg:grid-cols-5">
+				<div class="grid grid-cols-1 gap-6 lg:grid-cols-5">
 					<div class="space-y-6 lg:col-span-3">
-						<div class="rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+						<div class="rounded-3xl bg-white p-4 text-center text-slate-900 shadow-xl sm:p-8">
 							<p class="text-sm font-semibold uppercase tracking-wide text-slate-400">Belépőkód</p>
-							<p class="mt-2 font-mono text-5xl font-extrabold tracking-[0.25em] text-violet-700 sm:text-6xl">
+							<p class="mt-2 font-mono text-3xl font-extrabold tracking-[0.15em] text-violet-700 min-[400px]:text-5xl min-[400px]:tracking-[0.25em] sm:text-6xl">
 								{hs.session.join_code}
 							</p>
 
@@ -295,7 +295,7 @@
 								<div class="w-full max-w-xs text-left">
 									<p class="label">Csatlakozási link</p>
 									<div class="flex gap-2">
-										<input class="input !text-xs" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} />
+										<input class="input min-w-0 flex-1 !text-xs" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} />
 										<button type="button" class="btn-secondary !px-3" onclick={copyLink} aria-label="Link másolása">
 											{#if copied}<Check size={16} class="text-emerald-600" />{:else}<Copy size={16} />{/if}
 										</button>
@@ -306,7 +306,7 @@
 
 							<button
 								type="button"
-								class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+								class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-base font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-8 sm:py-4 sm:text-lg"
 								disabled={busy || activeParticipants.length === 0}
 								onclick={() => action('/sessions/start.php')}
 							>
@@ -320,14 +320,14 @@
 					</div>
 
 					<div class="lg:col-span-2">
-						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<h2 class="flex items-center gap-2 text-lg font-bold">
 								<Users size={20} /> Játékosok ({activeParticipants.length})
 							</h2>
 							{#if activeParticipants.length === 0}
 								<p class="mt-4 text-sm text-slate-400">Még senki nem csatlakozott. Oszd meg a kódot vagy a QR-t!</p>
 							{:else}
-								<ul class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+								<ul class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
 									{#each activeParticipants as p (p.id)}
 										<li class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5">
 											<span class="text-2xl">{avatarEmoji(p.avatar)}</span>
@@ -356,7 +356,7 @@
 			<!-- AKTÍV JÁTÉK -->
 			{:else if hs.session.status === 'active'}
 				{#if hs.session.mode === 'assigned'}
-					<div class="mb-6 rounded-3xl bg-white/5 p-5 ring-1 ring-white/10">
+					<div class="mb-6 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-5">
 						<div class="flex flex-wrap items-center justify-between gap-4">
 							<div class="min-w-0 flex-1">
 								<h2 class="text-base font-bold">Megosztható link a résztvevőknek</h2>
@@ -365,7 +365,7 @@
 									{#if hs.session.expires_at} Határidő: {new Date(hs.session.expires_at).toLocaleString('hu-HU')}.{/if}
 								</p>
 								<div class="mt-3 flex flex-wrap items-center gap-2">
-									<input class="input !text-xs sm:max-w-md" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Megosztható link" />
+									<input class="input w-full min-w-0 !text-xs sm:w-auto sm:max-w-md sm:flex-1" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Megosztható link" />
 									<button type="button" class="btn-secondary !px-3 !py-2 !text-xs" onclick={copyLink} aria-label="Link másolása">
 										{#if copied}<Check size={15} class="text-emerald-600" /> Másolva{:else}<Copy size={15} /> Link másolása{/if}
 									</button>
@@ -377,10 +377,10 @@
 						</div>
 					</div>
 				{/if}
-				<div class="grid gap-6 lg:grid-cols-3">
+				<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 					<div class="space-y-5 lg:col-span-2">
 						{#if currentQuestion}
-							<div class="rounded-3xl bg-white p-6 text-slate-900 shadow-xl sm:p-8">
+							<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<span class="flex flex-wrap items-center gap-2">
 										<span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
@@ -400,7 +400,7 @@
 									{/if}
 								</div>
 
-								<h2 class="mt-4 text-2xl font-extrabold leading-snug sm:text-3xl">{currentQuestion.question_text}</h2>
+								<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{currentQuestion.question_text}</h2>
 								{#if currentQuestion.media_url}
 									<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
 								{/if}
@@ -408,13 +408,13 @@
 								{#if isOptionType(currentQuestion.type)}
 									<div class="mt-6 space-y-3">
 										{#each currentQuestion.options as option, i}
-											<div class="rounded-2xl border-2 p-4 {isCorrectOption(i) ? 'border-emerald-400 bg-emerald-50' : currentQuestion.type !== 'poll' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'}">
+											<div class="rounded-2xl border-2 p-3 sm:p-4 {isCorrectOption(i) ? 'border-emerald-400 bg-emerald-50' : currentQuestion.type !== 'poll' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'}">
 												<div class="flex items-center justify-between gap-3">
 													<div class="flex min-w-0 items-center gap-3">
 														<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold {['bg-rose-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500'][i % 6]} text-white">
 															{i + 1}
 														</span>
-														<span class="font-semibold text-slate-800">{option}</span>
+														<span class="min-w-0 break-words font-semibold text-slate-800">{option}</span>
 														{#if isCorrectOption(i)}<Check size={18} class="shrink-0 text-emerald-600" />{/if}
 													</div>
 													<span class="shrink-0 text-sm font-bold text-slate-600">{currentQuestion.type === 'poll' ? `${countFor(i)} szavazat` : `${countFor(i)} db`}</span>
@@ -491,7 +491,7 @@
 									{#if hs.session.paused_at}
 										<button
 											type="button"
-											class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-bold text-slate-900 shadow-lg transition hover:bg-amber-400 disabled:opacity-50"
+											class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-amber-400 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 											disabled={busy}
 											onclick={() => action('/sessions/resume.php')}
 										>
@@ -501,7 +501,7 @@
 									{:else}
 										<button
 											type="button"
-											class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-white/20 disabled:opacity-50"
+											class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-white/20 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 											disabled={busy}
 											onclick={() => action('/sessions/pause.php')}
 										>
@@ -513,7 +513,7 @@
 								{#if hs.session.mode === 'live' && hs.session.pace_type === 'instructor' && isRevealableType(currentQuestion.type)}
 									<button
 										type="button"
-										class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:opacity-50"
+										class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 										disabled={busy || !!hs.session.revealed_at}
 										onclick={() => action('/sessions/reveal.php')}
 									>
@@ -524,7 +524,7 @@
 								{#if hs.session.pace_type === 'instructor'}
 									<button
 										type="button"
-										class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-violet-700 disabled:opacity-50"
+										class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-violet-700 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 										disabled={busy}
 										onclick={() => action('/sessions/next-question.php')}
 									>
@@ -547,7 +547,7 @@
 								{/if}
 							</p>
 						{:else}
-							<div class="rounded-3xl bg-white/5 p-10 text-center ring-1 ring-white/10">
+							<div class="rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-10">
 								<p class="text-lg font-semibold">Minden kérdés elhangzott.</p>
 								<p class="mt-1 text-sm text-slate-400">Zárd le a játékot a jobb felső gombbal, vagy lépj tovább.</p>
 							</div>
@@ -555,10 +555,10 @@
 					</div>
 
 					<div class="space-y-5">
-						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<Leaderboard entries={leaderboard} title="Élő ranglista" />
 						</div>
-						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Játékosok ({activeParticipants.length})</h3>
 							{#if activeParticipants.length === 0}
 								<p class="text-sm text-slate-400">Még nincs játékos.</p>
@@ -584,13 +584,13 @@
 
 			<!-- BEFEJEZETT -->
 			{:else}
-				<div class="rounded-3xl bg-white/5 p-8 text-center ring-1 ring-white/10">
+				<div class="rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-8">
 					<Trophy class="mx-auto text-amber-400" size={48} />
-					<h2 class="mt-3 text-3xl font-extrabold">Vége a játéknak!</h2>
+					<h2 class="mt-3 text-2xl font-extrabold sm:text-3xl">Vége a játéknak!</h2>
 					<p class="mt-1 text-slate-400">Íme a legjobb {Math.min(3, activeParticipants.length)} játékos:</p>
 
 					{#if activeParticipants.length > 0}
-						<div class="mt-6 grid gap-3 sm:grid-cols-3">
+						<div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
 							{#each activeParticipants.slice(0, 3) as p, i}
 								<div class="rounded-2xl bg-white/10 p-5">
 									<p class="text-3xl">{['🥇', '🥈', '🥉'][i]}</p>
@@ -605,10 +605,10 @@
 					{/if}
 
 					<div class="mt-8 flex flex-wrap justify-center gap-3">
-						<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 font-semibold text-white transition hover:bg-violet-700">
+						<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700 sm:px-6 sm:py-3 sm:text-base">
 							<BarChart3 size={18} /> Részletes riport
 						</a>
-						<a href="/dashboard" class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-6 py-3 font-semibold text-white transition hover:bg-white/20">
+						<a href="/dashboard" class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20 sm:px-6 sm:py-3 sm:text-base">
 							Vissza az irányítópultra
 						</a>
 					</div>

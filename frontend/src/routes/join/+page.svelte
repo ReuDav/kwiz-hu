@@ -53,13 +53,13 @@
 	}
 </script>
 
-<div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-500 px-4 py-10">
-	<div class="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-		<a href="/" class="mb-6 flex items-center justify-center gap-2 text-lg font-extrabold text-violet-700">
-			<span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white"><Sparkles size={18} /></span>
-			Kvízpad
+<div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-500 px-3 py-8 sm:px-4 sm:py-10">
+	<div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
+		<a href="/" class="mb-6 flex items-center justify-center gap-2.5" aria-label="kwiz.hu – főoldal">
+			<span class="flex h-8 w-8 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 sm:h-9 sm:w-9"><Sparkles size={18} /></span>
+			<span class="logo-word text-[1.4rem] text-slate-900 sm:text-[1.55rem]">kwiz<span class="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">.hu</span></span>
 		</a>
-		<h1 class="text-center text-2xl font-extrabold text-slate-900">Csatlakozás játékhoz</h1>
+		<h1 class="text-center text-xl font-extrabold text-slate-900 sm:text-2xl">Csatlakozás játékhoz</h1>
 		<p class="mt-1 text-center text-sm text-slate-500">Írd be a kódot, válassz nevet és avatart.</p>
 
 		<form class="mt-6 space-y-5" onsubmit={submit}>
@@ -67,7 +67,7 @@
 				<label class="label" for="code">Belépőkód</label>
 				<input
 					id="code"
-					class="input text-center !text-2xl !font-bold tracking-[0.4em]"
+					class="input text-center !text-2xl !font-bold tracking-[0.3em] sm:tracking-[0.4em]"
 					maxlength="6"
 					inputmode="numeric"
 					placeholder="000000"
@@ -83,11 +83,11 @@
 
 			<div>
 				<span class="label">Avatar választása</span>
-				<div class="grid grid-cols-6 gap-2">
+				<div class="grid grid-cols-6 gap-1.5 sm:gap-2">
 					{#each AVATARS as option}
 						<button
 							type="button"
-							class="flex aspect-square items-center justify-center rounded-xl border-2 text-2xl transition {avatar === option.key ? 'border-violet-500 bg-violet-50 scale-105' : 'border-slate-200 bg-white hover:border-violet-300'}"
+							class="flex aspect-square items-center justify-center rounded-xl border-2 text-xl transition min-[360px]:text-2xl {avatar === option.key ? 'border-violet-500 bg-violet-50 scale-105' : 'border-slate-200 bg-white hover:border-violet-300'}"
 							aria-label={option.key}
 							aria-pressed={avatar === option.key}
 							onclick={() => (avatar = option.key)}

@@ -43,16 +43,16 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && !loading && onClose()} />
 
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-	<div class="card max-h-[90vh] w-full max-w-xl overflow-y-auto p-6" role="dialog" aria-modal="true" aria-label="AI kvízgenerátor">
-		<div class="flex items-start justify-between gap-4">
-			<div>
-				<h2 class="flex items-center gap-2 text-xl font-bold text-slate-900">
-					<Sparkles class="text-violet-600" size={20} /> AI kvízgenerátor
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+	<div class="card max-h-[90vh] w-full max-w-xl overflow-y-auto p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="AI kvízgenerátor">
+		<div class="flex items-start justify-between gap-3 sm:gap-4">
+			<div class="min-w-0">
+				<h2 class="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
+					<Sparkles class="shrink-0 text-violet-600" size={20} /> AI kvízgenerátor
 				</h2>
 				<p class="mt-1 text-sm text-slate-500">Helyi Ollama (Qwen) modell. Adj meg egy témát és/vagy másolj be forrásszöveget.</p>
 			</div>
-			<button type="button" class="btn-ghost !px-2" onclick={onClose} disabled={loading} aria-label="Bezárás">
+			<button type="button" class="btn-ghost shrink-0 !px-2" onclick={onClose} disabled={loading} aria-label="Bezárás">
 				<X size={18} />
 			</button>
 		</div>
@@ -66,7 +66,7 @@
 				<label class="label" for="ai-text">Forrásszöveg (opcionális)</label>
 				<textarea id="ai-text" class="input min-h-32" rows="5" placeholder="Másolj be ide egy szöveget, amiből kérdések készüljenek..." bind:value={text}></textarea>
 			</div>
-			<div class="grid gap-4 sm:grid-cols-3">
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 				<div>
 					<label class="label" for="ai-count">Kérdések száma</label>
 					<select id="ai-count" class="input" bind:value={count}>
@@ -97,7 +97,7 @@
 				<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
 			{/if}
 
-			<div class="flex justify-end gap-2">
+			<div class="flex flex-wrap justify-end gap-2">
 				<button type="button" class="btn-secondary" onclick={onClose} disabled={loading}>Mégse</button>
 				<button type="button" class="btn-primary" onclick={generate} disabled={loading}>
 					{#if loading}<LoaderCircle class="animate-spin" size={18} />{:else}<Sparkles size={18} />{/if}

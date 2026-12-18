@@ -169,12 +169,12 @@
 	}
 </script>
 
-<div class="mx-auto max-w-3xl px-4 py-8">
+<div class="mx-auto max-w-3xl px-3 py-6 sm:px-4 sm:py-8">
 	<a href="/dashboard" class="btn-ghost !px-2">
 		<ArrowLeft size={16} /> Vissza az irányítópultra
 	</a>
 
-	<h1 class="mt-4 text-2xl font-extrabold text-slate-900">Beállítások</h1>
+	<h1 class="mt-4 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Beállítások</h1>
 	<p class="mt-1 text-sm text-slate-500">Fiókod biztonsági beállításai.</p>
 
 	{#if error}
@@ -189,7 +189,7 @@
 	{#if loading}
 		<div class="flex justify-center py-20 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
 	{:else}
-		<div class="card mt-6 p-6">
+		<div class="card mt-6 p-4 sm:p-6">
 			<div class="flex flex-wrap items-start justify-between gap-4">
 				<div class="flex items-start gap-3">
 					<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {enabled ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-500'}">
@@ -245,7 +245,7 @@
 						</button>
 					</div>
 				{:else}
-					<div class="mt-5 space-y-4 rounded-2xl bg-slate-50 p-5">
+					<div class="mt-5 space-y-4 rounded-2xl bg-slate-50 p-4 sm:p-5">
 						<ol class="list-decimal space-y-1 pl-5 text-sm text-slate-600">
 							<li>Telepíts egy authenticator alkalmazást (pl. Google Authenticator, Microsoft Authenticator, Authy).</li>
 							<li>Olvasd be az alábbi QR-kódot, vagy írd be kézzel a kulcsot.</li>
@@ -254,7 +254,7 @@
 
 						<div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
 							{#if qrDataUrl}
-								<img src={qrDataUrl} alt="2FA QR-kód" class="h-56 w-56 shrink-0 rounded-xl border border-slate-200 bg-white p-2" />
+								<img src={qrDataUrl} alt="2FA QR-kód" class="h-44 w-44 shrink-0 rounded-xl border border-slate-200 bg-white p-2 sm:h-56 sm:w-56" />
 							{/if}
 							<div class="w-full min-w-0 space-y-3 sm:flex-1">
 								<div>
@@ -291,11 +291,11 @@
 			{/if}
 
 			{#if enabled}
-				<form class="mt-5 space-y-3 rounded-2xl bg-slate-50 p-5" onsubmit={disable2fa}>
+				<form class="mt-5 space-y-3 rounded-2xl bg-slate-50 p-4 sm:p-5" onsubmit={disable2fa}>
 					<p class="text-sm font-semibold text-slate-700">2FA kikapcsolása</p>
 					<p class="text-xs text-slate-500">A kikapcsoláshoz add meg a jelszavadat.</p>
 					<div class="flex flex-wrap items-end gap-2">
-						<div class="min-w-56 flex-1">
+						<div class="w-full min-w-0 flex-1 sm:w-auto sm:min-w-56">
 							<label class="label" for="disable-password">Jelszó</label>
 							<input id="disable-password" class="input" type="password" autocomplete="current-password" bind:value={disablePassword} />
 						</div>

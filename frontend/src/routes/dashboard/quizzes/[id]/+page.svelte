@@ -168,7 +168,7 @@
 	const typeMenu = Object.entries(QUESTION_TYPE_LABELS) as [QuestionType, string][];
 </script>
 
-<div class="mx-auto max-w-4xl px-4 py-8">
+<div class="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<a href="/dashboard" class="btn-ghost !px-2">
 			<ArrowLeft size={16} /> Vissza
@@ -192,11 +192,11 @@
 	{:else if error}
 		<p class="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
 	{:else}
-		<h1 class="mt-6 text-2xl font-extrabold text-slate-900">
+		<h1 class="mt-6 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
 			{isNew ? 'Új kvíz készítése' : 'Kvíz szerkesztése'}
 		</h1>
 
-		<div class="card mt-6 space-y-4 p-6">
+		<div class="card mt-6 space-y-4 p-4 sm:p-6">
 			<div>
 				<label class="label" for="title">Kvíz címe</label>
 				<input id="title" class="input" placeholder="Pl. Európa országai" bind:value={quiz.title} />
@@ -205,7 +205,7 @@
 				<label class="label" for="description">Leírás</label>
 				<textarea id="description" class="input min-h-20" rows="2" placeholder="Rövid leírás a kvízről..." bind:value={quiz.description}></textarea>
 			</div>
-			<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div>
 					<label class="label" for="category">Kategória</label>
 					<input id="category" class="input" placeholder="Pl. Földrajz" bind:value={quiz.category} />

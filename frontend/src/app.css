@@ -1,37 +1,139 @@
 @import 'tailwindcss';
 
+@theme {
+	--font-sans: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+}
+
 @layer base {
 	html {
 		-webkit-tap-highlight-color: transparent;
 	}
 	body {
-		background-color: #f1f5f9;
+		background-color: #f5f4fb;
 		color: #0f172a;
-		font-family:
-			'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+	}
+	::selection {
+		background-color: #ddd6fe;
+		color: #2e1065;
 	}
 }
 
 @layer components {
 	.card {
-		@apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+		@apply rounded-3xl border border-slate-200/70 bg-white/80 backdrop-blur-xl;
+		box-shadow:
+			0 1px 2px rgba(15, 23, 42, 0.04),
+			0 12px 32px -16px rgba(76, 29, 149, 0.18);
 	}
 	.btn-primary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition duration-200 hover:-translate-y-px hover:shadow-violet-600/30 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
 	}
 	.btn-secondary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/85 px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur transition duration-200 hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50;
 	}
 	.btn-danger {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50;
 	}
 	.btn-ghost {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50;
+		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 transition duration-200 hover:bg-white/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
 	}
 	.input {
-		@apply w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-200;
+		@apply w-full rounded-xl border border-slate-200 bg-white/90 px-4 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-500/10;
 	}
 	.label {
 		@apply mb-1.5 block text-sm font-medium text-slate-700;
+	}
+	.logo-word {
+		font-family: 'Barlow', var(--font-sans);
+		font-weight: 900;
+		font-style: italic;
+		letter-spacing: -0.02em;
+		line-height: 1;
+	}
+}
+
+/* Elmosódott, színváltó háttérpacák */
+.blob {
+	position: absolute;
+	border-radius: 9999px;
+	filter: blur(80px);
+	opacity: 0.5;
+	will-change: transform;
+	animation:
+		blob-float 26s ease-in-out infinite alternate,
+		blob-hue 34s linear infinite;
+}
+
+.blob-1 {
+	top: -12rem;
+	left: -10rem;
+	width: 36rem;
+	height: 36rem;
+	background: radial-gradient(circle at 35% 35%, #a78bfa, #6366f1 62%, transparent 78%);
+	animation-duration: 24s, 30s;
+}
+
+.blob-2 {
+	top: -8rem;
+	right: -12rem;
+	width: 34rem;
+	height: 34rem;
+	background: radial-gradient(circle at 35% 35%, #fb7185, #f472b6 60%, transparent 78%);
+	animation-duration: 30s, 38s;
+	animation-delay: -8s, -10s;
+}
+
+.blob-3 {
+	bottom: -16rem;
+	left: 22%;
+	width: 38rem;
+	height: 38rem;
+	background: radial-gradient(circle at 40% 40%, #38bdf8, #22d3ee 60%, transparent 78%);
+	animation-duration: 28s, 36s;
+	animation-delay: -15s, -6s;
+}
+
+.blob-4 {
+	right: 6%;
+	bottom: -14rem;
+	width: 30rem;
+	height: 30rem;
+	background: radial-gradient(circle at 40% 40%, #fbbf24, #fb923c 55%, transparent 76%);
+	animation-duration: 32s, 42s;
+	animation-delay: -4s, -20s;
+	opacity: 0.4;
+}
+
+@keyframes blob-float {
+	0% {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	33% {
+		transform: translate3d(5vw, 4vh, 0) scale(1.08);
+	}
+	66% {
+		transform: translate3d(-4vw, 7vh, 0) scale(0.94);
+	}
+	100% {
+		transform: translate3d(3vw, -4vh, 0) scale(1.05);
+	}
+}
+
+@keyframes blob-hue {
+	from {
+		filter: blur(80px) hue-rotate(0deg);
+	}
+	to {
+		filter: blur(80px) hue-rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.blob {
+		animation: none;
 	}
 }

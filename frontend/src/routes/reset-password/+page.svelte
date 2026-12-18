@@ -37,28 +37,28 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-md flex-col px-4 py-14">
-	<div class="card p-8">
+<div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
+	<div class="card p-5 sm:p-8">
 		{#if success}
 			<div class="text-center">
 				<span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
 					<CheckCircle2 size={26} />
 				</span>
-				<h1 class="mt-4 text-2xl font-extrabold text-slate-900">Jelszó megváltoztatva</h1>
+				<h1 class="mt-4 text-xl font-extrabold text-slate-900 sm:text-2xl">Jelszó megváltoztatva</h1>
 				<p class="mt-2 text-sm text-slate-500">{success}</p>
 				<a href="/login" class="btn-primary mt-6 w-full">Belépés</a>
 			</div>
 		{:else if token === ''}
 			<div class="text-center">
-				<h1 class="text-2xl font-extrabold text-slate-900">Hiányzó token</h1>
+				<h1 class="text-xl font-extrabold text-slate-900 sm:text-2xl">Hiányzó token</h1>
 				<p class="mt-2 text-sm text-slate-500">
 					A visszaállító link hiányos vagy érvénytelen. Kérj egy újat!
 				</p>
 				<a href="/forgot-password" class="btn-primary mt-6 w-full">Új link kérése</a>
 			</div>
 		{:else}
-			<h1 class="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-				<KeyRound class="text-violet-600" size={24} /> Új jelszó beállítása
+			<h1 class="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+				<KeyRound class="shrink-0 text-violet-600" size={24} /> Új jelszó beállítása
 			</h1>
 			<p class="mt-1 text-sm text-slate-500">Adj meg egy új jelszót a fiókodhoz.</p>
 

@@ -197,13 +197,13 @@
 	}
 </script>
 
-<div class="card p-5">
+<div class="card p-4 sm:p-5">
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-		<div class="flex items-center gap-2">
+		<div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
 			<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-sm font-bold text-white">
 				{index + 1}
 			</span>
-			<select class="input !w-auto !py-1.5" value={question.type} onchange={changeType} aria-label="Kérdés típusa">
+			<select class="input min-w-0 flex-1 !py-1.5 sm:flex-none sm:!w-auto" value={question.type} onchange={changeType} aria-label="Kérdés típusa">
 				{#each types as [value, label]}
 					<option {value}>{label}</option>
 				{/each}
@@ -388,18 +388,20 @@
 			<span class="label">Elemek a helyes sorrendben (a játékos összekeverve kapja)</span>
 			<div class="space-y-2">
 				{#each question.options as _, i}
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center gap-2">
 						<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{i + 1}</span>
-						<input class="input" placeholder="Elem szövege" bind:value={question.options[i]} />
-						<button type="button" class="btn-ghost !px-2" disabled={i === 0} onclick={() => moveReorderItem(i, -1)} aria-label="Feljebb">
-							<ArrowUp size={16} />
-						</button>
-						<button type="button" class="btn-ghost !px-2" disabled={i === question.options.length - 1} onclick={() => moveReorderItem(i, 1)} aria-label="Lejjebb">
-							<ArrowDown size={16} />
-						</button>
-						<button type="button" class="btn-ghost !px-2" disabled={question.options.length <= 2} onclick={() => removeReorderItem(i)} aria-label="Elem törlése">
-							<X size={16} />
-						</button>
+						<input class="input min-w-0 flex-1 basis-28" placeholder="Elem szövege" bind:value={question.options[i]} />
+						<div class="flex shrink-0 items-center gap-0.5">
+							<button type="button" class="btn-ghost !px-2" disabled={i === 0} onclick={() => moveReorderItem(i, -1)} aria-label="Feljebb">
+								<ArrowUp size={16} />
+							</button>
+							<button type="button" class="btn-ghost !px-2" disabled={i === question.options.length - 1} onclick={() => moveReorderItem(i, 1)} aria-label="Lejjebb">
+								<ArrowDown size={16} />
+							</button>
+							<button type="button" class="btn-ghost !px-2" disabled={question.options.length <= 2} onclick={() => removeReorderItem(i)} aria-label="Elem törlése">
+								<X size={16} />
+							</button>
+						</div>
 					</div>
 				{/each}
 			</div>
@@ -414,10 +416,12 @@
 			<span class="label">Párok (bal oldal → jobb oldal)</span>
 			<div class="space-y-2">
 				{#each pairs() as pair, i}
-					<div class="flex items-center gap-2">
-						<input class="input" placeholder="Bal elem" bind:value={pair.left} />
-						<span class="text-slate-400">→</span>
-						<input class="input" placeholder="Jobb elem" bind:value={pair.right} />
+					<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 p-2 sm:border-0 sm:p-0">
+						<div class="flex min-w-0 flex-1 basis-56 flex-col items-stretch gap-2 min-[520px]:basis-auto min-[520px]:flex-row min-[520px]:items-center">
+							<input class="input min-w-0 flex-1" placeholder="Bal elem" bind:value={pair.left} />
+							<span class="hidden text-slate-400 min-[520px]:inline">→</span>
+							<input class="input min-w-0 flex-1" placeholder="Jobb elem" bind:value={pair.right} />
+						</div>
 						<button type="button" class="btn-ghost !px-2" disabled={pairs().length <= 2} onclick={() => removePair(i)} aria-label="Pár törlése">
 							<X size={16} />
 						</button>
@@ -472,7 +476,7 @@
 			</div>
 		</div>
 	{:else if question.type === 'hotspot'}
-		<div class="mt-4 grid gap-3 sm:grid-cols-3">
+		<div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 			<div>
 				<span class="label">Célpont X (%)</span>
 				<input class="input" type="number" min="0" max="100" step="0.5" value={zone().x} oninput={(e) => (zone().x = Number(e.currentTarget.value))} />
@@ -511,7 +515,7 @@
 	{/if}
 
 	<!-- Beállítások -->
-	<div class="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+	<div class="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
 		{#if hasTimer}
 			<div>
 				<span class="label">Időlimit</span>

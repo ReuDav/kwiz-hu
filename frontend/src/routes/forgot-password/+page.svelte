@@ -25,14 +25,14 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-md flex-col px-4 py-14">
-	<div class="card p-8">
+<div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
+	<div class="card p-5 sm:p-8">
 		{#if sentMessage}
 			<div class="text-center">
 				<span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
 					<MailCheck size={26} />
 				</span>
-				<h1 class="mt-4 text-2xl font-extrabold text-slate-900">Nézd meg a postafiókodat</h1>
+				<h1 class="mt-4 text-xl font-extrabold text-slate-900 sm:text-2xl">Nézd meg a postafiókodat</h1>
 				<p class="mt-2 text-sm text-slate-500">{sentMessage}</p>
 				<p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500">
 					A link 1 óráig érvényes. Ha nem érkezik meg, ellenőrizd a spam mappát is.
@@ -42,8 +42,8 @@
 				</a>
 			</div>
 		{:else}
-			<h1 class="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-				<KeyRound class="text-violet-600" size={24} /> Elfelejtett jelszó
+			<h1 class="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+				<KeyRound class="shrink-0 text-violet-600" size={24} /> Elfelejtett jelszó
 			</h1>
 			<p class="mt-1 text-sm text-slate-500">
 				Írd be az e-mail címedet, és elküldünk egy linket, amivel új jelszót állíthatsz be.

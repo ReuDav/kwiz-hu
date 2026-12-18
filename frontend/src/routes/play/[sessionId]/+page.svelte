@@ -709,7 +709,7 @@
 	<!-- Felső sáv -->
 	{#if game && !fatal}
 		<header class="border-b border-white/10 bg-black/20">
-			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4">
 				<div class="flex min-w-0 items-center gap-3">
 					<span class="text-2xl">{avatarEmoji(game.participant.avatar)}</span>
 					<div class="min-w-0">
@@ -734,9 +734,9 @@
 		</header>
 	{/if}
 
-	<main class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
+	<main class="mx-auto max-w-4xl px-3 py-5 sm:px-4 sm:py-10">
 		{#if fatal}
-			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 				<p class="text-lg font-bold">Nem tudod folytatni a játékot</p>
 				<p class="mt-2 text-sm text-slate-500">{fatal}</p>
 				<a href="/join" class="btn-primary mt-6"><DoorOpen size={18} /> Belépés kóddal</a>
@@ -744,7 +744,7 @@
 		{:else if loading}
 			<div class="flex justify-center py-24 text-white"><LoaderCircle class="animate-spin" size={40} /></div>
 		{:else if !game}
-			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 				<p class="text-lg font-bold">Kapcsolódási hiba</p>
 				<p class="mt-2 text-sm text-slate-500">{error || 'Nem sikerült elérni a szervert.'}</p>
 				<button type="button" class="btn-primary mt-6" onclick={() => load(true)}>Újrapróbálom</button>
@@ -759,7 +759,7 @@
 				<div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white/15 text-4xl">
 					{avatarEmoji(game.participant.avatar)}
 				</div>
-				<h1 class="mt-4 text-3xl font-extrabold">
+				<h1 class="mt-4 break-words text-2xl font-extrabold sm:text-3xl">
 					{game.session.status === 'finished' ? 'Vége a játéknak!' : 'Minden kérdésre válaszoltál!'}
 				</h1>
 				<p class="mt-1 text-violet-200">{game.participant.nickname}</p>
@@ -768,22 +768,22 @@
 				{/if}
 
 				<div class="mt-6 grid grid-cols-3 gap-3">
-					<div class="rounded-2xl bg-white/10 p-4">
+					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
 						<p class="text-xs uppercase tracking-wide text-violet-200">Helyezés</p>
 						<p class="mt-1 text-2xl font-extrabold">{game.rank}. <span class="text-sm font-medium text-violet-200">/ {game.total_participants}</span></p>
 					</div>
-					<div class="rounded-2xl bg-white/10 p-4">
+					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
 						<p class="text-xs uppercase tracking-wide text-violet-200">Pontszám</p>
 						<p class="mt-1 text-2xl font-extrabold">{game.participant.score}</p>
 					</div>
-					<div class="rounded-2xl bg-white/10 p-4">
+					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
 						<p class="text-xs uppercase tracking-wide text-violet-200">Pontosság</p>
 						<p class="mt-1 text-2xl font-extrabold">{accuracy}%</p>
 					</div>
 				</div>
 
 				<div class="mt-6 flex flex-wrap justify-center gap-3">
-					<button type="button" class="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-semibold text-violet-700 transition hover:bg-violet-50" onclick={leave}>
+					<button type="button" class="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 sm:px-6 sm:py-3 sm:text-base" onclick={leave}>
 						Kilépés
 					</button>
 				</div>
@@ -792,7 +792,7 @@
 			<h2 class="mt-10 mb-4 text-lg font-bold">Kérdések áttekintése</h2>
 			<div class="space-y-4">
 				{#each review as r (r.id)}
-					<div class="rounded-2xl bg-white p-5 text-slate-900 shadow-lg">
+					<div class="rounded-2xl bg-white p-4 text-slate-900 shadow-lg sm:p-5">
 						<div class="flex items-start gap-3">
 							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white {r.my_is_correct === true ? 'bg-emerald-500' : r.my_is_correct === false ? 'bg-rose-500' : 'bg-slate-400'}">
 								{r.index + 1}
@@ -827,7 +827,7 @@
 								{/each}
 							</ul>
 						{:else if r.type !== 'slide'}
-							<div class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+							<div class="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
 								<div class="rounded-lg bg-slate-50 px-3 py-2">
 									<p class="text-xs text-slate-400">A te válaszod</p>
 									<p class="font-semibold {r.my_is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(r.type, r.options, r.my_answer, r.metadata)}</p>
@@ -869,7 +869,7 @@
 
 		{:else if game.session.status === 'waiting'}
 			<!-- VÁRÓTEREM -->
-			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 				<div class="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-violet-100 text-5xl">
 					{avatarEmoji(game.participant.avatar)}
 				</div>
@@ -886,7 +886,7 @@
 		{:else if feedback}
 			<!-- VISSZAJELZÉS A VÁLASZRA -->
 			<div class="mx-auto max-w-2xl">
-				<div class="rounded-3xl bg-white p-6 text-center text-slate-900 shadow-xl sm:p-8">
+				<div class="rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 					{#if feedback.is_correct === null}
 						<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-violet-600">
 							<Check size={34} />
@@ -949,7 +949,7 @@
 						{/if}
 					{:else}
 						{@const fbMeta = feedback.metadata ?? answeredQuestion?.metadata}
-						<div class="mt-5 grid gap-2 text-left text-sm sm:grid-cols-2">
+						<div class="mt-5 grid grid-cols-1 gap-2 text-left text-sm sm:grid-cols-2">
 							<div class="rounded-2xl bg-slate-50 px-4 py-3">
 								<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">A te válaszod</p>
 								<p class="mt-0.5 font-bold {feedback.is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.selected_answer, fbMeta)}</p>
@@ -1004,9 +1004,9 @@
 			<!-- AKTÍV KÉRDÉS -->
 			{#if question.type === 'slide'}
 				<!-- INFORMÁCIÓS DIA -->
-				<div class="rounded-3xl bg-white p-6 text-slate-900 shadow-xl sm:p-8">
+				<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
 					<p class="text-xs font-bold uppercase tracking-wide text-violet-600">Információs dia</p>
-					<h2 class="mt-2 text-2xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					<h2 class="mt-2 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
 						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
 							<video controls src={question.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"></video>
@@ -1031,7 +1031,7 @@
 			{:else if question.revealed}
 				<!-- HELYES VÁLASZ FELFEDVE -->
 				<div class="mx-auto max-w-2xl">
-					<div class="rounded-3xl bg-white p-6 text-center text-slate-900 shadow-xl sm:p-8">
+					<div class="rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 						{#if question.already_answered && question.my_is_correct === true}
 							<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
 								<Check size={34} />
@@ -1072,7 +1072,7 @@
 				</div>
 			{:else if paused && !question.already_answered}
 				<!-- SZÜNETELTETVE -->
-				<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 					<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-600">
 						<Pause size={32} />
 					</div>
@@ -1083,7 +1083,7 @@
 					</p>
 				</div>
 			{:else if question.already_answered}
-				<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 					<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
 						<Check size={34} />
 					</div>
@@ -1094,7 +1094,7 @@
 					<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500" size={22} />
 				</div>
 			{:else}
-				<div class="rounded-3xl bg-white p-5 text-slate-900 shadow-xl sm:p-8">
+				<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
 					<div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
 						<span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
 							Kérdés {(question.index ?? 0) + 1} / {game.session.question_count}
@@ -1112,7 +1112,7 @@
 						></div>
 					</div>
 
-					<h2 class="mt-5 text-2xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					<h2 class="mt-5 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
 						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
 					{/if}
@@ -1313,7 +1313,7 @@
 								</div>
 							{/if}
 						{:else}
-							<div class="grid gap-3 sm:grid-cols-2">
+							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 								{#each question.options as option, i}
 									{#if hiddenOptions.includes(i)}
 										<div class="flex items-center gap-3 rounded-2xl bg-slate-200 px-4 py-4 text-left font-semibold text-slate-400">
@@ -1389,7 +1389,7 @@
 			{/if}
 		{:else}
 			<!-- Nincs aktuális kérdés -->
-			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 				<Hourglass class="mx-auto text-violet-500" size={36} />
 				<h2 class="mt-3 text-xl font-extrabold">Várj a hosztra...</h2>
 				<p class="mt-1 text-sm text-slate-500">
