@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__, 2) . '/bootstrap.php';
+
+Request::requireMethod('POST');
+
+$db = Database::pdo();
+$body = Request::body();
+
+$joinCode = preg_replace('/\D/', '', (string) ($body['join_code'] ?? '')) ?? '';
+$nickname = clean_text((string) ($body['nickname'] ?? ''), 40);
+$avatar = strtolower(trim((string) ($body['avatar'] ?? 'fox')));
+
+if (strlen($joinCode) !== 6) {
+    Response::error('Adj meg egy 6 jegyű belépőkódot.', 422);
+}
+if (mb_strlen($nickname) < 2 || mb_strlen($nickname) > 20) {
+    Response::error('A becenév 2 és 20 karakter között legyen.', 422);
+}
+if (!in_array($avatar, AVATARS, true)) {
+    $avatar = 'fox';
+}
+
+$ip = client_ip();
+RateLimiter::check('join_ip', $ip, 20, 300, 300);
+
+$stmt = $db->prepare(
+    'SELECT s.*, q.title AS quiz_title
+     FROM sessions s JOIN quizzes q ON q.id = s.quiz_id
+     WHERE s.join_code = ? LIMIT 1'
+);
+$stmt->execute([$joinCode]);
+$session = $stmt->fetch();
+if (!is_array($session)) {
+    RateLimiter::fail('join_ip', $ip, 20, 300, 300);
+    Response::error('Érvénytelen belépőkód. Ellenőrizd a kódot!', 404);
+}
+
+$sessionId = (int) $session['id'];
+
+// Lejárt kiadott munkamenet lezárása
+if ($session['status'] === 'active' && $session['expires_at'] !== null) {
+    $expiresTs = strtotime((string) $session['expires_at'] . ' UTC');
+    if ($expiresTs !== false && $expiresTs < time()) {
+        $db->prepare("UPDATE sessions SET status = 'finished', question_started_at = NULL WHERE id = ? AND status = 'active'")->execute([$sessionId]);
+        $session['status'] = 'finished';
+    }
+}
+
+if ($session['status'] === 'finished') {
+    Response::error('Ez a játék már véget ért.', 403);
+}
+
+$now = now_utc();
+$token = uuid_v4();
+
+$stmt = $db->prepare(
+    'INSERT INTO participants (session_id, participant_token, nickname, avatar, score, streak, current_question_index, powerups_json, is_kicked, last_seen_at, created_at)
+     VALUES (?, ?, ?, ?, 0, 0, 0, ?, 0, ?, ?)'
+);
+$stmt->execute([$sessionId, $token, $nickname, $avatar, json_encode([]), $now, $now]);
+$participantId = (int) $db->lastInsertId();
+
+Response::ok([
+    'participant_token' => $token,
+    'participant_id' => $participantId,
+    'session' => [
+        'id' => $sessionId,
+        'join_code' => (string) $session['join_code'],
+        'status' => (string) $session['status'],
+        'mode' => (string) $session['mode'],
+        'pace_type' => (string) $session['pace_type'],
+        'quiz_id' => (int) $session['quiz_id'],
+        'quiz_title' => (string) $session['quiz_title'],
+    ],
+], 201);

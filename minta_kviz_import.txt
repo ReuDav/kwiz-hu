@@ -1,0 +1,43 @@
+1. Magyarország fővárosa?
+A) Budapest (Correct)
+B) Bécs
+C) Prága
+D) Zágráb
+
+2. Melyik szám nagyobb 10-nél?
+A) 7
+B) 10
+C) 12 (Correct)
+D) 3
+
+3. Melyik állat emlős? (Több válasz is helyes)
+A) Kutya (Correct)
+B) Csirke
+C) Delfin (Correct)
+D) Krokodil
+
+4. A Föld a Nap körül kering.
+A) Igaz (Correct)
+B) Hamis
+
+5. Mennyi 7 × 8?
+A) 54
+B) 56 (Correct)
+C) 58
+D) 64
+
+6. Melyik bolygó a legnagyobb a Naprendszerben?
+A) Föld
+B) Mars
+C) Jupiter (Correct)
+D) Vénusz
+
+7. Az Arany János műve a Toldi.
+A) Igaz (Correct)
+B) Hamis
+
+8. Melyik szín származik kék és sárga keverékéből?
+A) Zöld (Correct)
+B) Lila
+C) Narancs
+D) Barna

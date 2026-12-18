@@ -1,0 +1,350 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { api, ApiError } from '$lib/api';
+	import { auth } from '$lib/stores/auth.svelte';
+	import type { GameStyle, QuizSummary, Session, SessionMode, SessionPace } from '$lib/types';
+	import {
+		Plus,
+		Pencil,
+		Trash2,
+		Play,
+		BarChart3,
+		Clock,
+		Users,
+		Radio,
+		CalendarClock,
+		X,
+		LoaderCircle,
+		CheckCircle2,
+		Globe,
+		Lock,
+		Link2,
+		Copy,
+		Check
+	} from 'lucide-svelte';
+
+	let quizzes = $state<QuizSummary[]>([]);
+	let sessions = $state<Session[]>([]);
+	let loading = $state(true);
+	let error = $state('');
+
+	let hostingQuiz = $state<QuizSummary | null>(null);
+	let mode = $state<SessionMode>('live');
+	let pace = $state<SessionPace>('instructor');
+	let gameStyle = $state<GameStyle>('classic');
+	let expiresMinutes = $state(1440);
+	let creating = $state(false);
+	let hostError = $state('');
+	let copiedSessionId = $state<number | null>(null);
+
+	onMount(async () => {
+		auth.init();
+		if (!auth.token) {
+			goto('/login');
+			return;
+		}
+		await load();
+	});
+
+	async function load() {
+		loading = true;
+		error = '';
+		try {
+			const [q, s] = await Promise.all([
+				api<{ quizzes: QuizSummary[] }>('/quizzes/index.php?scope=mine', { auth: true }),
+				api<{ sessions: Session[] }>('/sessions/list.php', { auth: true })
+			]);
+			quizzes = q.quizzes;
+			sessions = s.sessions;
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 401) {
+				auth.logout();
+				goto('/login');
+				return;
+			}
+			error = e instanceof ApiError ? e.message : 'Nem sikerült betölteni az adatokat.';
+		} finally {
+			loading = false;
+		}
+	}
+
+	function openHost(quiz: QuizSummary) {
+		hostingQuiz = quiz;
+		mode = 'live';
+		pace = 'instructor';
+		gameStyle = 'classic';
+		expiresMinutes = 1440;
+		hostError = '';
+	}
+
+	async function createSession() {
+		if (!hostingQuiz) return;
+		creating = true;
+		hostError = '';
+		try {
+			const data = await api<{ session: Session }>('/sessions/create.php', {
+				method: 'POST',
+				auth: true,
+				body: {
+					quiz_id: hostingQuiz.id,
+					mode,
+					pace_type: pace,
+					game_style: gameStyle,
+					expires_in_minutes: expiresMinutes
+				}
+			});
+			goto(`/host/${data.session.id}`);
+		} catch (e) {
+			hostError = e instanceof ApiError ? e.message : 'Nem sikerült létrehozni a munkamenetet.';
+		} finally {
+			creating = false;
+		}
+	}
+
+	async function deleteQuiz(quiz: QuizSummary) {
+		if (!confirm(`Biztosan törlöd a(z) „${quiz.title}” kvízt? A hozzá tartozó munkamenetek is törlődnek.`)) return;
+		try {
+			await api(`/quizzes/delete.php?id=${quiz.id}`, { method: 'DELETE', auth: true });
+			await load();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : 'Nem sikerült törölni a kvízt.';
+		}
+	}
+
+	function statusLabel(status: string): string {
+		return status === 'waiting' ? 'Várakozik' : status === 'active' ? 'Aktív' : 'Befejezve';
+	}
+
+	function shareLink(session: Session): string {
+		return `${window.location.origin}/join?code=${session.join_code}`;
+	}
+
+	async function copyShareLink(session: Session) {
+		try {
+			await navigator.clipboard.writeText(shareLink(session));
+			copiedSessionId = session.id;
+			setTimeout(() => {
+				if (copiedSessionId === session.id) copiedSessionId = null;
+			}, 1800);
+		} catch {
+			copiedSessionId = null;
+		}
+	}
+</script>
+
+<div class="mx-auto max-w-6xl px-4 py-10">
+	<div class="flex flex-wrap items-center justify-between gap-4">
+		<div>
+			<h1 class="text-2xl font-extrabold text-slate-900">Irányítópult</h1>
+			<p class="mt-1 text-sm text-slate-500">Üdv, {auth.user?.name ?? 'hoszt'}! Itt kezeled a kvízeidet és a munkameneteidet.</p>
+		</div>
+		<a href="/dashboard/quizzes/new" class="btn-primary">
+			<Plus size={18} /> Új kvíz
+		</a>
+	</div>
+
+	{#if error}
+		<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+	{/if}
+
+	{#if loading}
+		<div class="flex justify-center py-16 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
+	{:else}
+		<section class="mt-10">
+			<h2 class="mb-4 text-lg font-bold text-slate-900">Saját kvízek</h2>
+
+			{#if quizzes.length === 0}
+				<div class="card flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+					<p class="text-slate-500">Még nincs kvízed.</p>
+					<a href="/dashboard/quizzes/new" class="btn-primary"><Plus size={18} /> Első kvíz létrehozása</a>
+				</div>
+			{:else}
+				<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+					{#each quizzes as quiz (quiz.id)}
+						<div class="card flex flex-col p-5">
+							<div class="flex items-start justify-between gap-2">
+								<h3 class="line-clamp-2 font-bold text-slate-900">{quiz.title}</h3>
+								<span class="flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
+									{#if quiz.is_public}<Globe size={12} /> Nyilvános{:else}<Lock size={12} /> Privát{/if}
+								</span>
+							</div>
+							<p class="mt-1 line-clamp-2 min-h-10 text-sm text-slate-500">{quiz.description || 'Nincs leírás.'}</p>
+							<div class="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
+								<span class="rounded-full bg-violet-50 px-2.5 py-1 font-semibold text-violet-700">{quiz.question_count} kérdés</span>
+								{#if quiz.category}<span class="rounded-full bg-slate-100 px-2.5 py-1">{quiz.category}</span>{/if}
+							</div>
+
+							<div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+								<button type="button" class="btn-primary !px-3 !py-2 !text-xs" onclick={() => openHost(quiz)}>
+									<Play size={14} /> Hosztolás
+								</button>
+								<a href={`/dashboard/quizzes/${quiz.id}`} class="btn-secondary !px-3 !py-2 !text-xs">
+									<Pencil size={14} /> Szerkesztés
+								</a>
+								<button type="button" class="btn-ghost !ml-auto !px-2 text-rose-600 hover:!bg-rose-50" onclick={() => deleteQuiz(quiz)} aria-label="Törlés">
+									<Trash2 size={16} />
+								</button>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+
+		<section class="mt-12">
+			<h2 class="mb-4 text-lg font-bold text-slate-900">Munkamenetek</h2>
+
+			{#if sessions.length === 0}
+				<div class="card px-6 py-10 text-center text-slate-500">
+					Még nem indítottál munkamenetet. Nyomd meg egy kvíznél a „Hosztolás” gombot.
+				</div>
+			{:else}
+				<div class="space-y-3">
+					{#each sessions as session (session.id)}
+						<div class="card flex flex-wrap items-center gap-4 p-4">
+							<div class="min-w-0 flex-1">
+								<div class="flex flex-wrap items-center gap-2">
+									<h3 class="truncate font-bold text-slate-900">{session.quiz_title}</h3>
+									<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {session.status === 'active' ? 'bg-emerald-100 text-emerald-700' : session.status === 'waiting' ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-600'}">
+										{statusLabel(session.status)}
+									</span>
+								</div>
+								<div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+									<span class="font-mono text-sm font-bold tracking-widest text-violet-700">{session.join_code}</span>
+									<span class="flex items-center gap-1">
+										{#if session.mode === 'assigned'}<CalendarClock size={13} /> Kiadott{:else}<Radio size={13} /> Élő{/if}
+										· {session.pace_type === 'instructor' ? 'Hoszt vezérelt' : 'Játékos tempójú'}
+										· {session.settings.game_style === 'test' ? 'Vizsga mód' : 'Klasszikus'}
+									</span>
+									<span class="flex items-center gap-1"><Users size={13} /> {session.participant_count ?? 0} játékos</span>
+									{#if session.expires_at}
+										<span class="flex items-center gap-1"><Clock size={13} /> Határidő: {new Date(session.expires_at).toLocaleString('hu-HU')}</span>
+									{/if}
+								</div>
+								{#if session.mode === 'assigned' && session.status !== 'finished'}
+									<div class="mt-2 flex flex-wrap items-center gap-2">
+										<span class="flex min-w-0 items-center gap-1 text-xs text-slate-400">
+											<Link2 size={13} /> <span class="truncate">{shareLink(session)}</span>
+										</span>
+										<button type="button" class="btn-secondary !px-2.5 !py-1 !text-xs" onclick={() => copyShareLink(session)}>
+											{#if copiedSessionId === session.id}<Check size={13} class="text-emerald-600" /> Link másolva{:else}<Copy size={13} /> Link másolása{/if}
+										</button>
+									</div>
+								{/if}
+							</div>
+							<div class="flex flex-wrap gap-2">
+								{#if session.status !== 'finished'}
+									<a href={`/host/${session.id}`} class="btn-primary !px-3 !py-2 !text-xs">
+										<Play size={14} /> Hoszt felület
+									</a>
+								{/if}
+								<a href={`/dashboard/reports/${session.id}`} class="btn-secondary !px-3 !py-2 !text-xs">
+									<BarChart3 size={14} /> Riport
+								</a>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{/if}
+</div>
+
+{#if hostingQuiz}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+		<div class="card w-full max-w-lg p-6" role="dialog" aria-modal="true" aria-label="Hosztolási beállítások">
+			<div class="flex items-start justify-between gap-4">
+				<div>
+					<h2 class="text-xl font-bold text-slate-900">Hosztolás</h2>
+					<p class="mt-1 text-sm text-slate-500">{hostingQuiz.title}</p>
+				</div>
+				<button type="button" class="btn-ghost !px-2" onclick={() => (hostingQuiz = null)} disabled={creating} aria-label="Bezárás">
+					<X size={18} />
+				</button>
+			</div>
+
+			<div class="mt-5 space-y-4">
+				<div>
+					<span class="label">Munkamenet típusa</span>
+					<div class="grid grid-cols-2 gap-2">
+						<button
+							type="button"
+							class="rounded-xl border-2 p-3 text-left transition {mode === 'live' ? 'border-violet-500 bg-violet-50' : 'border-slate-200 hover:border-slate-300'}"
+							onclick={() => (mode = 'live')}
+						>
+							<span class="flex items-center gap-1.5 text-sm font-semibold text-slate-800"><Radio size={15} /> Élő játék</span>
+							<span class="mt-1 block text-xs text-slate-500">Most, közösen a jelenlévőkkel.</span>
+						</button>
+						<button
+							type="button"
+							class="rounded-xl border-2 p-3 text-left transition {mode === 'assigned' ? 'border-violet-500 bg-violet-50' : 'border-slate-200 hover:border-slate-300'}"
+							onclick={() => {
+								mode = 'assigned';
+								pace = 'player';
+							}}
+						>
+							<span class="flex items-center gap-1.5 text-sm font-semibold text-slate-800"><CalendarClock size={15} /> Kiadott (házi)</span>
+							<span class="mt-1 block text-xs text-slate-500">Bármikor kitölthető a határidőig. A résztvevő azonnal látja az eredményt és a magyarázatot.</span>
+						</button>
+					</div>
+				</div>
+
+				{#if mode === 'live'}
+					<div>
+						<label class="label" for="pace">Tempó</label>
+						<select id="pace" class="input" bind:value={pace}>
+							<option value="instructor">Hoszt vezérelt – mindenki ugyanazt a kérdést látja</option>
+							<option value="player">Játékos tempójú – mindenki a saját tempójában halad</option>
+						</select>
+					</div>
+				{:else}
+					<div>
+						<label class="label" for="expires">Határidő</label>
+						<select id="expires" class="input" bind:value={expiresMinutes}>
+							<option value={60}>1 óra múlva</option>
+							<option value={1440}>1 nap múlva</option>
+							<option value={4320}>3 nap múlva</option>
+							<option value={10080}>1 hét múlva</option>
+							<option value={43200}>30 nap múlva</option>
+						</select>
+					</div>
+				{/if}
+
+				<div>
+					<span class="label">Játékstílus</span>
+					<div class="grid grid-cols-2 gap-2">
+						<button
+							type="button"
+							class="rounded-xl border-2 p-3 text-left transition {gameStyle === 'classic' ? 'border-violet-500 bg-violet-50' : 'border-slate-200 hover:border-slate-300'}"
+							onclick={() => (gameStyle = 'classic')}
+						>
+							<span class="block text-sm font-semibold text-slate-800">Klasszikus</span>
+							<span class="mt-1 block text-xs text-slate-500">Gyorsasági bónusz, sorozat és power-upok.</span>
+						</button>
+						<button
+							type="button"
+							class="rounded-xl border-2 p-3 text-left transition {gameStyle === 'test' ? 'border-violet-500 bg-violet-50' : 'border-slate-200 hover:border-slate-300'}"
+							onclick={() => (gameStyle = 'test')}
+						>
+							<span class="block text-sm font-semibold text-slate-800">Vizsga mód</span>
+							<span class="mt-1 block text-xs text-slate-500">Gamifikáció nélkül, komoly felméréshez.</span>
+						</button>
+					</div>
+				</div>
+
+				{#if hostError}
+					<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{hostError}</p>
+				{/if}
+
+				<div class="flex justify-end gap-2">
+					<button type="button" class="btn-secondary" onclick={() => (hostingQuiz = null)} disabled={creating}>Mégse</button>
+					<button type="button" class="btn-primary" onclick={createSession} disabled={creating}>
+						{#if creating}<LoaderCircle class="animate-spin" size={18} />{:else}<CheckCircle2 size={18} />{/if}
+						Munkamenet indítása
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}

@@ -1,0 +1,351 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, ApiError, API_BASE } from '$lib/api';
+	import { auth } from '$lib/stores/auth.svelte';
+	import type { AnswerValue, Report, ReportQuestion, ReportPlayer } from '$lib/types';
+	import { MANUAL_TYPES } from '$lib/questions';
+	import { avatarEmoji } from '$lib/avatars';
+	import {
+		ArrowLeft,
+		Download,
+		LoaderCircle,
+		Users,
+		Target,
+		TrendingDown,
+		Check,
+		X,
+		Minus,
+		RefreshCw
+	} from 'lucide-svelte';
+
+	const sessionId = page.params.sessionId ?? '';
+
+	let report = $state<Report | null>(null);
+	let loading = $state(true);
+	let error = $state('');
+	let gradeValues = $state<Record<string, number>>({});
+	let gradingKey = $state('');
+	let gradeMsg = $state('');
+
+	onMount(async () => {
+		auth.init();
+		if (!auth.token) {
+			goto('/login');
+			return;
+		}
+		await load();
+		loading = false;
+	});
+
+	async function load() {
+		error = '';
+		try {
+			report = await api<Report>(`/reports/show.php?session_id=${sessionId}`, { auth: true });
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 401) {
+				auth.logout();
+				goto('/login');
+				return;
+			}
+			error = e instanceof ApiError ? e.message : 'Nem sikerült betölteni a riportot.';
+		}
+	}
+
+	const exportUrl = $derived(
+		`${API_BASE}/reports/export.php?session_id=${sessionId}&token=${encodeURIComponent(auth.token ?? '')}`
+	);
+
+	function cellOf(player: ReportPlayer, question: ReportQuestion) {
+		return player.cells[`q${question.id}`] ?? null;
+	}
+
+	function selectedText(question: ReportQuestion, selected: AnswerValue): string {
+		if (selected === null || selected === undefined) return '';
+		if (question.type === 'fill_in_the_blank' || question.type === 'open_ended') return String(selected);
+		if (question.type === 'draw') return 'Rajz elküldve';
+		if (question.type === 'audio_response') return 'Hangfelvétel elküldve';
+		if (question.type === 'video_response') return 'Videófelvétel elküldve';
+		if (question.type === 'slide') return 'Dia megtekintve';
+		if (question.type === 'reorder' && Array.isArray(selected)) return (selected as string[]).join(' → ');
+		if (question.type === 'drag_and_drop' && Array.isArray(selected)) return (selected as string[]).join(' | ');
+		if (question.type === 'match' && Array.isArray(selected)) return (selected as string[]).join('; ');
+		if (question.type === 'hotspot' && typeof selected === 'object') {
+			const p = selected as { x: number; y: number };
+			return `${Math.round(p.x)}%, ${Math.round(p.y)}%`;
+		}
+		if (Array.isArray(selected)) return (selected as number[]).map((i) => question.options[i] ?? '').join(', ');
+		if (typeof selected === 'number') return question.options[selected] ?? '';
+		return String(selected);
+	}
+
+	function mediaOf(value: AnswerValue): string | null {
+		if (value && typeof value === 'object' && 'media' in value) return String((value as { media: string }).media);
+		return null;
+	}
+
+	function cellLabel(question: ReportQuestion): string {
+		if (question.type === 'poll') return 'Szavazat';
+		if (question.type === 'slide') return 'Dia';
+		return 'Nincs értékelve';
+	}
+
+	async function grade(question: ReportQuestion, participantId: number) {
+		if (!report) return;
+		const key = `${participantId}-${question.id}`;
+		const value = Number(gradeValues[key] ?? 0);
+		if (!Number.isFinite(value) || value < 0 || value > question.points) {
+			gradeMsg = `A pontszám 0 és ${question.points} között legyen.`;
+			return;
+		}
+		gradingKey = key;
+		gradeMsg = '';
+		try {
+			await api('/sessions/grade.php', {
+				auth: true,
+				method: 'POST',
+				body: { session_id: Number(sessionId), participant_id: participantId, question_id: question.id, points: value }
+			});
+			await load();
+		} catch (e) {
+			gradeMsg = e instanceof ApiError ? e.message : 'Nem sikerült a pontozás.';
+		} finally {
+			gradingKey = '';
+		}
+	}
+
+	const podiumOrder = $derived.by((): ReportPlayer[] => {
+		if (!report) return [];
+		const p = report.podium;
+		// 2. hely, 1. hely, 3. hely sorrend a dobogóhoz
+		return [p[1], p[0], p[2]].filter((x): x is ReportPlayer => Boolean(x));
+	});
+
+	function medal(rank: number): string {
+		return rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
+	}
+</script>
+
+<div class="mx-auto max-w-6xl px-4 py-8">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<a href="/dashboard" class="btn-ghost !px-2"><ArrowLeft size={16} /> Irányítópult</a>
+		<div class="flex items-center gap-2">
+			<button type="button" class="btn-secondary" onclick={load}><RefreshCw size={16} /> Frissítés</button>
+			{#if report}
+				<a href={exportUrl} class="btn-primary" download><Download size={16} /> CSV export</a>
+			{/if}
+		</div>
+	</div>
+
+	{#if loading}
+		<div class="flex justify-center py-20 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
+	{:else if error}
+		<p class="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+	{:else if report}
+		<div class="mt-6">
+			<h1 class="text-2xl font-extrabold text-slate-900">{report.quiz.title}</h1>
+			<p class="mt-1 text-sm text-slate-500">
+				Riport · Kód: <span class="font-mono font-bold tracking-widest text-violet-700">{report.session.join_code}</span>
+				· {report.session.mode === 'assigned' ? 'Kiadott munkamenet' : 'Élő játék'}
+				· {report.session.status === 'finished' ? 'Befejezve' : report.session.status === 'active' ? 'Aktív' : 'Várakozik'}
+			</p>
+		</div>
+
+		<!-- Dobogó -->
+		{#if report.podium.length > 0}
+			<div class="mt-8 grid items-end gap-4 sm:grid-cols-3">
+				{#each podiumOrder as player (player.participant_id)}
+					<div class="card flex flex-col items-center p-5 text-center {player.rank === 1 ? 'sm:order-2 sm:pb-8 ring-2 ring-amber-300' : player.rank === 2 ? 'sm:order-1' : 'sm:order-3'}">
+						<p class="text-4xl">{medal(player.rank)}</p>
+						<p class="mt-2 text-5xl">{avatarEmoji(player.avatar)}</p>
+						<p class="mt-2 truncate text-lg font-bold text-slate-900">{player.nickname}</p>
+						<p class="text-2xl font-extrabold text-violet-700">{player.score}</p>
+						<p class="text-xs text-slate-500">pont · {player.accuracy}% pontosság</p>
+					</div>
+				{/each}
+			</div>
+		{/if}
+
+		<!-- Metrikák -->
+		<div class="mt-6 grid gap-4 sm:grid-cols-3">
+			<div class="card flex items-center gap-4 p-5">
+				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={22} /></div>
+				<div>
+					<p class="text-xs uppercase tracking-wide text-slate-400">Résztvevők</p>
+					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.participant_count}</p>
+				</div>
+			</div>
+			<div class="card flex items-center gap-4 p-5">
+				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Target size={22} /></div>
+				<div>
+					<p class="text-xs uppercase tracking-wide text-slate-400">Átlagos pontosság</p>
+					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.avg_accuracy}%</p>
+				</div>
+			</div>
+			<div class="card flex items-center gap-4 p-5">
+				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-700"><TrendingDown size={22} /></div>
+				<div class="min-w-0">
+					<p class="text-xs uppercase tracking-wide text-slate-400">Legnehezebb kérdés</p>
+					{#if report.metrics.hardest_question}
+						<p class="truncate text-sm font-bold text-slate-900">
+							K{report.metrics.hardest_question.index + 1}. {report.metrics.hardest_question.question_text}
+						</p>
+						<p class="text-xs text-slate-500">{report.metrics.hardest_question.accuracy}% pontosság</p>
+					{:else}
+						<p class="text-sm font-bold text-slate-400">Nincs adat</p>
+					{/if}
+				</div>
+			</div>
+		</div>
+
+		<!-- Mátrix táblázat -->
+		<div class="card mt-6 overflow-hidden">
+			<div class="border-b border-slate-100 px-5 py-4">
+				<h2 class="font-bold text-slate-900">Részletes eredménytábla</h2>
+				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz.</p>
+			</div>
+			<div class="overflow-x-auto">
+				<table class="w-full min-w-[640px] text-sm">
+					<thead>
+						<tr class="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+							<th class="sticky left-0 z-10 bg-slate-50 px-4 py-3">Játékos</th>
+							<th class="px-3 py-3 text-right">Pont</th>
+							<th class="px-3 py-3 text-right">Pontosság</th>
+							{#each report.questions as q, i}
+								<th class="px-3 py-3 text-center" title={q.question_text}>
+									K{i + 1}
+								</th>
+							{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#if report.players.length === 0}
+							<tr>
+								<td colspan={3 + report.questions.length} class="px-4 py-10 text-center text-slate-400">Nincs résztvevő.</td>
+							</tr>
+						{/if}
+						{#each report.players as player (player.participant_id)}
+							<tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
+								<td class="sticky left-0 z-10 bg-white px-4 py-3 hover:bg-slate-50">
+									<div class="flex items-center gap-2">
+										<span class="w-5 text-center text-xs font-bold text-slate-400">{player.rank}.</span>
+										<span class="text-lg">{avatarEmoji(player.avatar)}</span>
+										<span class="font-semibold text-slate-800">{player.nickname}</span>
+									</div>
+								</td>
+								<td class="px-3 py-3 text-right font-bold tabular-nums text-violet-700">{player.score}</td>
+								<td class="px-3 py-3 text-right tabular-nums text-slate-600">{player.accuracy}%</td>
+								{#each report.questions as q}
+									{@const cell = cellOf(player, q)}
+									<td class="px-3 py-3 text-center" title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont)` : 'Nincs válasz'}>
+										{#if cell === null}
+											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><Minus size={14} /></span>
+										{:else if cell.is_correct === null}
+											<span class="inline-flex rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">{cellLabel(q)}</span>
+										{:else if cell.is_correct}
+											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Check size={16} /></span>
+										{:else}
+											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-rose-100 text-rose-700"><X size={16} /></span>
+										{/if}
+									</td>
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+
+		<!-- Kézi pontozás -->
+		{@const manualQuestions = report.questions.filter((q) => MANUAL_TYPES.includes(q.type))}
+		{#if manualQuestions.length > 0}
+			<div class="card mt-6 p-5">
+				<h2 class="font-bold text-slate-900">Kézi pontozás</h2>
+				<p class="mt-1 text-xs text-slate-500">Nyitott, rajz-, hang- és videóválaszok értékelése. A pontszám 0 és a kérdés maximális pontszáma között lehet.</p>
+				{#if gradeMsg}<p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{gradeMsg}</p>{/if}
+				<div class="mt-4 space-y-6">
+					{#each manualQuestions as q, qi}
+						<div>
+							<h3 class="text-sm font-bold text-slate-800">K{report.questions.findIndex((x) => x.id === q.id) + 1}. {q.question_text} <span class="font-normal text-slate-400">(max. {q.points} pont)</span></h3>
+							<div class="mt-2 space-y-2">
+								{#each report.players as player (player.participant_id)}
+									{@const cell = cellOf(player, q)}
+									{@const key = `${player.participant_id}-${q.id}`}
+									{#if cell}
+										{@const media = mediaOf(cell.selected)}
+										<div class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-start">
+											<span class="text-xl">{avatarEmoji(player.avatar)}</span>
+											<div class="min-w-0 flex-1">
+												<p class="text-sm font-semibold text-slate-800">{player.nickname}</p>
+												{#if q.type === 'open_ended' || q.type === 'fill_in_the_blank'}
+													<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
+												{:else if media}
+													{#if q.type === 'draw'}
+														<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 rounded-lg border border-slate-200 bg-white" />
+													{:else if q.type === 'audio_response'}
+														<audio controls src={media} class="mt-1 w-full"></audio>
+													{:else}
+														<video controls src={media} class="mt-1 max-h-52 rounded-lg"></video>
+													{/if}
+												{:else}
+													<p class="mt-1 text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
+												{/if}
+												<p class="mt-1 text-xs text-slate-400">Jelenlegi pont: {cell.points} / {q.points}</p>
+											</div>
+											<div class="flex items-center gap-2">
+												<input
+													class="input !w-24 !py-1.5"
+													type="number"
+													min="0"
+													max={q.points}
+													step="50"
+													placeholder={String(cell.points)}
+													value={gradeValues[key] ?? cell.points}
+													oninput={(e) => (gradeValues[key] = Number(e.currentTarget.value))}
+													aria-label={`${player.nickname} pontszáma`}
+												/>
+												<button
+													type="button"
+													class="btn-primary !px-3 !py-1.5 !text-xs"
+													disabled={gradingKey === key}
+													onclick={() => grade(q, player.participant_id)}
+												>
+													{#if gradingKey === key}<LoaderCircle class="animate-spin" size={14} />{:else}<Check size={14} />{/if}
+													Pontozás
+												</button>
+											</div>
+										</div>
+									{/if}
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
+		<!-- Kérdésenkénti pontosság -->
+		{#if report.questions.length > 0}
+			<div class="card mt-6 p-5">
+				<h2 class="mb-4 font-bold text-slate-900">Kérdések pontossága</h2>
+				<div class="space-y-3">
+					{#each report.questions as q, i}
+						<div>
+							<div class="flex items-center justify-between gap-3 text-sm">
+								<p class="min-w-0 flex-1 truncate text-slate-700"><b>K{i + 1}.</b> {q.question_text}</p>
+								<span class="shrink-0 font-semibold text-slate-600">
+									{q.accuracy === null ? '–' : `${q.accuracy}%`}
+									<span class="ml-1 text-xs font-normal text-slate-400">({q.correct}/{q.answered} helyes)</span>
+								</span>
+							</div>
+							<div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+								<div class="h-full rounded-full bg-violet-500" style="width: {q.accuracy ?? 0}%"></div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
+	{/if}
+</div>

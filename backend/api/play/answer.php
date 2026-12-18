@@ -1,0 +1,228 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__, 2) . '/bootstrap.php';
+
+Request::requireMethod('POST');
+
+$db = Database::pdo();
+$body = Request::body();
+
+$token = (string) ($body['token'] ?? '');
+$questionId = (int) ($body['question_id'] ?? 0);
+
+if ($token === '') {
+    Response::error('Hiányzó játékos token.', 400);
+}
+if (!array_key_exists('selected_answer', $body)) {
+    Response::error('Hiányzó válasz.', 422);
+}
+$selectedRaw = $body['selected_answer'];
+
+$p = Game::findParticipant($db, $token);
+if ($p === null) {
+    Response::error('A játékos nem található. Csatlakozz újra a kóddal.', 404);
+}
+if ((int) $p['is_kicked'] === 1) {
+    Response::error('Eltávolítottak a játékból.', 403);
+}
+
+Game::expireIfNeeded($db, $p);
+
+$participantId = (int) $p['id'];
+$sessionId = (int) $p['session_id'];
+$mode = (string) $p['mode'];
+$pace = (string) $p['pace_type'];
+$status = (string) $p['status'];
+
+if ($status !== 'active') {
+    Response::error('A játék nem aktív.', 422);
+}
+if ($p['session_revealed_at'] !== null && $mode === 'live' && $pace === 'instructor') {
+    Response::error('A helyes választ már felfedték.', 422);
+}
+if ($p['session_paused_at'] !== null) {
+    Response::error('Az időzítő szünetel. Várj a folytatásra!', 422);
+}
+
+$settings = $p['settings'];
+$gameStyle = (string) ($settings['game_style'] ?? 'classic');
+$powerupsEnabled = Game::powerupsEnabled($settings);
+
+$questions = Quiz::fetchQuestions($db, (int) $p['quiz_id'], true);
+$count = count($questions);
+
+$isHostPaced = ($mode === 'live' && $pace === 'instructor');
+$activeIndex = $isHostPaced ? (int) $p['session_index'] : (int) $p['current_question_index'];
+
+if ($activeIndex < 0 || $activeIndex >= $count) {
+    Response::error('Nincs aktuális kérdés.', 422);
+}
+
+$question = $questions[$activeIndex];
+if ($questionId > 0 && $questionId !== (int) $question['id']) {
+    Response::error('Nem az aktuális kérdésre érkezett válasz. Töltsd újra az oldalt.', 409);
+}
+$questionId = (int) $question['id'];
+
+$startedAt = $isHostPaced
+    ? ($p['session_started_at'] !== null ? (string) $p['session_started_at'] : null)
+    : ($p['question_started_at'] !== null ? (string) $p['question_started_at'] : null);
+
+if ($startedAt === null) {
+    if ($isHostPaced) {
+        Response::error('A kérdés még nem indult el.', 422);
+    }
+    // Elindult a kérdés, ha a kliens még nem jelezte
+    $startedAt = now_utc_ms();
+    $db->prepare('UPDATE participants SET question_started_at = ? WHERE id = ?')->execute([$startedAt, $participantId]);
+}
+
+// null = időtúllépés (nem érkezett válasz)
+$isTimeout = $selectedRaw === null;
+$selected = $isTimeout ? null : Game::normalizeAnswer($question, $selectedRaw);
+
+$db->beginTransaction();
+try {
+    // Játékos sor zárolása a párhuzamos válaszok ellen
+    $lock = $db->prepare('SELECT * FROM participants WHERE id = ? FOR UPDATE');
+    $lock->execute([$participantId]);
+    $fresh = $lock->fetch();
+    if (!is_array($fresh)) {
+        throw new RuntimeException('A játékos nem található.');
+    }
+
+    $dup = $db->prepare('SELECT id FROM responses WHERE session_id = ? AND participant_id = ? AND question_id = ? LIMIT 1');
+    $dup->execute([$sessionId, $participantId, $questionId]);
+    if ($dup->fetchColumn() !== false) {
+        $db->rollBack();
+        Response::error('Erre a kérdésre már válaszoltál.', 409);
+    }
+
+    $elapsedMs = max(0.0, (microtime(true) * 1000.0) - utc_to_ms($startedAt));
+    $timeLimitMs = max(1, (int) $question['time_limit'] * 1000);
+    $remainingMs = max(0.0, $timeLimitMs - $elapsedMs);
+
+    if ($isTimeout) {
+        // Nincs válasz: az eleve nem értékelt típusoknál maradjon értékelés nélkül
+        $isCorrect = in_array($question['type'], Quiz::UNSCORED_TYPES, true) ? null : false;
+    } else {
+        $isCorrect = Game::isCorrect($question, $selected);
+    }
+    $oldScore = (int) $fresh['score'];
+    $oldStreak = (int) $fresh['streak'];
+    $powerups = $p['powerups'];
+    $gained = [];
+    $activeUse = Game::activePowerupUse($fresh, $questionId);
+    $doublePointsApplied = false;
+
+    $points = 0;
+    $newStreak = $oldStreak;
+
+    if ($isCorrect === null) {
+        // Szavazás, nyitott/rajzos/hangos válasz, dia: nincs automatikus pont
+    } elseif ($isCorrect) {
+        $newStreak = $oldStreak + 1;
+        $points = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $newStreak, $gameStyle);
+        if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
+            $points *= 2;
+            $doublePointsApplied = true;
+        }
+        if ($powerupsEnabled && $newStreak > 0 && $newStreak % 3 === 0) {
+            $bonus = Game::randomPowerup($powerups);
+            if ($bonus !== null) {
+                $powerups[] = $bonus;
+                $gained[] = $bonus;
+            }
+        }
+    } elseif ($question['type'] === 'multiple_select'
+        && is_array($question['metadata'] ?? null)
+        && !empty($question['metadata']['partial_scoring'])
+        && is_array($selected) && count($selected) > 0) {
+        // Többszörös választás részpontszámmal: csak helyes elemek, arányos pont
+        $cor = array_map('intval', (array) $question['correct_answers']);
+        $selInt = array_map('intval', $selected);
+        if (count(array_diff($selInt, $cor)) === 0 && count($cor) > 0) {
+            $base = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $oldStreak, $gameStyle);
+            $points = (int) round($base * (count($selInt) / count($cor)));
+            if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
+                $points *= 2;
+                $doublePointsApplied = true;
+            }
+        }
+        $newStreak = 0;
+    } else {
+        $newStreak = 0;
+    }
+
+    $newScore = $oldScore + $points;
+
+    $nextIndex = $activeIndex + 1;
+    $answeredAll = $nextIndex >= $count;
+
+    if ($isHostPaced) {
+        // A hoszt lépteti a kérdéseket, a játékos saját mutatója nem változik
+        $db->prepare('UPDATE participants SET score = ?, streak = ?, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
+            ->execute([$newScore, $newStreak, json_encode($powerups, JSON_UNESCAPED_UNICODE), now_utc(), $participantId]);
+    } else {
+        $db->prepare('UPDATE participants SET score = ?, streak = ?, current_question_index = ?, question_started_at = NULL, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
+            ->execute([$newScore, $newStreak, $nextIndex, json_encode($powerups, JSON_UNESCAPED_UNICODE), now_utc(), $participantId]);
+    }
+
+    $isCorrectDb = $isCorrect === null ? null : ($isCorrect ? 1 : 0);
+    $responseTimeMs = (int) min(3600000.0, round($elapsedMs));
+
+    $ins = $db->prepare(
+        'INSERT INTO responses (session_id, participant_id, question_id, selected_answer_json, is_correct, response_time_ms, points_earned, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $ins->execute([
+        $sessionId,
+        $participantId,
+        $questionId,
+        json_encode($selected, JSON_UNESCAPED_UNICODE),
+        $isCorrectDb,
+        $responseTimeMs,
+        $points,
+        now_utc(),
+    ]);
+
+    $db->commit();
+} catch (Throwable $e) {
+    if ($db->inTransaction()) {
+        $db->rollBack();
+    }
+    throw $e;
+}
+
+$rankInfo = Game::rank($db, $sessionId, $participantId);
+$showCorrect = (bool) ($settings['show_correct_after'] ?? true);
+
+$pollCounts = null;
+$pollTotal = 0;
+if ($question['type'] === 'poll') {
+    $poll = Game::pollCounts($db, $sessionId, $questionId);
+    $pollCounts = (object) $poll['counts'];
+    $pollTotal = $poll['total'];
+}
+
+Response::ok([
+    'question_id' => $questionId,
+    'question_type' => $question['type'],
+    'is_correct' => $isCorrect,
+    'selected_answer' => $selected,
+    // A teljes metadata (párok, helyek, célzóna) csak akkor, ha a helyes válasz is látható
+    'metadata' => $showCorrect || $gameStyle === 'test' ? ($question['metadata'] ?? new stdClass()) : null,
+    'correct_answers' => $showCorrect || $gameStyle === 'test' ? $question['correct_answers'] : [],
+    'explanation' => $question['explanation'] ?? null,
+    'poll_counts' => $pollCounts,
+    'poll_total' => $pollTotal,
+    'points_earned' => $points,
+    'double_points_applied' => $doublePointsApplied,
+    'score' => $newScore,
+    'streak' => $newStreak,
+    'rank' => $rankInfo['rank'],
+    'total_participants' => $rankInfo['total'],
+    'powerups' => $powerups,
+    'powerups_gained' => $gained,
+    'finished_all_questions' => $isHostPaced ? false : $answeredAll,
+]);

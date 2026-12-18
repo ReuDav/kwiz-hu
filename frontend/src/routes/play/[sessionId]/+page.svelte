@@ -1,0 +1,1402 @@
+<script lang="ts">
+	import { onMount, onDestroy } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, ApiError, SSE_BASE } from '$lib/api';
+	import { getParticipantToken, clearParticipantToken } from '$lib/participant';
+	import { avatarEmoji } from '$lib/avatars';
+	import type { AnswerFeedback, AnswerValue, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
+	import { POWERUP_LABELS } from '$lib/types';
+	import { isManualType, isOptionType, isRevealableType } from '$lib/questions';
+	import {
+		LoaderCircle,
+		Check,
+		X,
+		Clock,
+		Trophy,
+		Send,
+		ArrowRight,
+		Flame,
+		Zap,
+		DoorOpen,
+		Hourglass,
+		Pause,
+		Eye,
+		Mic,
+		Video,
+		Eraser
+	} from 'lucide-svelte';
+
+	const sessionId = page.params.sessionId ?? '';
+	const optionColors = ['bg-rose-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500'];
+
+	let token = $state('');
+	let game = $state<PlayState | null>(null);
+	let loading = $state(true);
+	let fatal = $state('');
+	let error = $state('');
+
+	// Válasz UI
+	let selectedSingle = $state<number | null>(null);
+	let selectedMulti = $state<number[]>([]);
+	let fillText = $state('');
+	let openText = $state('');
+	let selectedMatch = $state<string[]>([]);
+	let reorderOrder = $state<number[]>([]);
+	let dndSelections = $state<string[]>([]);
+	let activeChip = $state<string | null>(null);
+	let dragReorderIndex = $state<number | null>(null);
+	let hotspotPick = $state<{ x: number; y: number } | null>(null);
+	let hasDrawn = $state(false);
+	let canvasEl = $state<HTMLCanvasElement | null>(null);
+	let drawing = false;
+	let lastPoint = { x: 0, y: 0 };
+	let recording = $state(false);
+	let recordSec = $state(0);
+	let recordedData = $state('');
+	let recordError = $state('');
+	let recorder: MediaRecorder | null = null;
+	let recordChunks: BlobPart[] = [];
+	let recordTimer: ReturnType<typeof setInterval> | undefined;
+	let mediaStream: MediaStream | null = null;
+	let submitting = $state(false);
+	let answerError = $state('');
+
+	// Visszajelzés a saját válaszról
+	let feedback = $state<AnswerFeedback | null>(null);
+	// A megválaszolt kérdés pillanatképe (a visszajelzés a saját opcióit használja)
+	let answeredQuestion = $state<{ type: QuestionType; options: string[]; question_text: string; metadata: QuestionMetadata } | null>(null);
+
+	// Power-upok
+	let hiddenOptions = $state<number[]>([]);
+	let doubleActive = $state(false);
+	let powerupBusy = $state(false);
+	let powerupError = $state('');
+
+	// Időzítő
+	let now = $state(Date.now());
+	let deadline = $state(0);
+	let currentQuestionId = $state<number | null>(null);
+	let timedOutFor = $state<number | null>(null);
+	let armed = $state(true);
+	let paused = $state(false);
+	let pausedRemainingMs = $state(0);
+
+	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let tickTimer: ReturnType<typeof setInterval> | undefined;
+	let destroyed = false;
+
+	// Valós idejű frissítés SSE-vel, lassított polling biztonsági hálóval
+	let sse: EventSource | null = null;
+	let sseConnected = $state(false);
+	let refreshScheduled = false;
+
+	const question = $derived(game?.question ?? null);
+	const remainingMs = $derived(paused ? pausedRemainingMs : Math.max(0, deadline - now));
+	const remainingSec = $derived(Math.ceil(remainingMs / 1000));
+	const isHostPaced = $derived(
+		game ? game.session.mode === 'live' && game.session.pace_type === 'instructor' : false
+	);
+	const completed = $derived(game !== null && game.review !== null);
+	const powerupUsedOnQuestion = $derived(doubleActive || hiddenOptions.length > 0);
+
+	onMount(async () => {
+		const t = getParticipantToken(sessionId);
+		if (!t) {
+			fatal = 'Ehhez a játékhoz nincs mentett belépésed. Csatlakozz a 6 jegyű kóddal!';
+			loading = false;
+			return;
+		}
+		token = t;
+		await load(true);
+		loading = false;
+		if (!fatal) {
+			connectSse();
+			schedulePoll();
+			tickTimer = setInterval(() => {
+				now = Date.now();
+			}, 100);
+		}
+	});
+
+	onDestroy(() => {
+		destroyed = true;
+		if (pollTimer) clearTimeout(pollTimer);
+		if (tickTimer) clearInterval(tickTimer);
+		if (recordTimer) clearInterval(recordTimer);
+		try {
+			stopRecording();
+		} catch {
+			// csendben
+		}
+		mediaStream?.getTracks().forEach((t) => t.stop());
+		sse?.close();
+		sse = null;
+	});
+
+	function stopTimers() {
+		if (pollTimer) clearTimeout(pollTimer);
+		if (tickTimer) clearInterval(tickTimer);
+		pollTimer = undefined;
+		tickTimer = undefined;
+		closeSse();
+	}
+
+	function closeSse() {
+		sseConnected = false;
+		if (sse) {
+			sse.close();
+			sse = null;
+		}
+	}
+
+	function schedulePoll() {
+		if (destroyed || fatal) return;
+		if (pollTimer) clearTimeout(pollTimer);
+		pollTimer = setTimeout(async () => {
+			await load(armed && !feedback);
+			schedulePoll();
+		}, sseConnected ? 8000 : 1200);
+	}
+
+	function requestRefresh() {
+		if (destroyed || refreshScheduled) return;
+		refreshScheduled = true;
+		setTimeout(() => {
+			refreshScheduled = false;
+			void load(armed && !feedback);
+		}, 80);
+	}
+
+	function connectSse() {
+		if (destroyed || !token || typeof EventSource === 'undefined') return;
+		closeSse();
+		const es = new EventSource(`${SSE_BASE}/stream?role=player&token=${encodeURIComponent(token)}`);
+		sse = es;
+		es.onopen = () => {
+			if (sse !== es) return;
+			sseConnected = true;
+			schedulePoll();
+		};
+		es.addEventListener('update', () => {
+			if (sse !== es) return;
+			requestRefresh();
+		});
+		es.onerror = () => {
+			if (sse !== es) return;
+			sseConnected = false;
+			if (es.readyState === EventSource.CLOSED) {
+				// Az SSE kiszolgáló nincs bekapcsolva vagy elutasította: marad a polling
+				es.close();
+				sse = null;
+			}
+			schedulePoll();
+		};
+	}
+
+	async function load(armParam: boolean) {
+		if (destroyed || !token) return;
+		try {
+			const data = await api<PlayState>(
+				`/play/state.php?token=${encodeURIComponent(token)}&arm=${armParam ? 1 : 0}`
+			);
+			applyState(data);
+		} catch (e) {
+			if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+				fatal = e.message;
+				stopTimers();
+			} else if (!game) {
+				error = e instanceof ApiError ? e.message : 'Kapcsolódási hiba. Újrapróbálom...';
+			}
+		}
+	}
+
+	function applyState(data: PlayState) {
+		const hostPaced = data.session.mode === 'live' && data.session.pace_type === 'instructor';
+		const q = data.question;
+		game = data;
+
+		if (data.review !== null) {
+			feedback = null;
+			answeredQuestion = null;
+			deadline = 0;
+			currentQuestionId = null;
+			hiddenOptions = [];
+			doubleActive = false;
+			paused = false;
+			pausedRemainingMs = 0;
+			return;
+		}
+
+		if (feedback !== null) {
+			if (q && q.id === feedback.question_id && q.type === 'poll' && q.poll_counts) {
+				feedback.poll_counts = q.poll_counts;
+				feedback.poll_total = q.poll_total ?? 0;
+			}
+			// Hoszt vezérelte mód: a hoszt továbblépett, új kérdés érkezett
+			if (hostPaced && (q === null || q.id !== feedback.question_id)) {
+				feedback = null;
+				answeredQuestion = null;
+			} else {
+				// A hoszt felfedte a helyes választ: pótoljuk a visszajelzésbe
+				if (hostPaced && q !== null && q.id === feedback.question_id && q.revealed) {
+					feedback.correct_answers = q.correct_answers ?? [];
+					feedback.metadata = q.metadata ?? feedback.metadata;
+					feedback.explanation = q.explanation ?? feedback.explanation;
+				}
+				// Játékos tempójú mód: a visszajelzés látható, amíg tovább nem lép
+				return;
+			}
+		}
+
+		if (!q) {
+			currentQuestionId = null;
+			deadline = 0;
+			hiddenOptions = [];
+			doubleActive = false;
+			paused = false;
+			pausedRemainingMs = 0;
+			return;
+		}
+
+		hiddenOptions = q.hidden_options ?? [];
+		doubleActive = q.double_points ?? false;
+		paused = q.paused === true && !q.revealed;
+		pausedRemainingMs = q.remaining_ms;
+
+		if (q.id !== currentQuestionId) {
+			currentQuestionId = q.id;
+			resetAnswerUi(q);
+			answerError = '';
+			timedOutFor = null;
+			now = Date.now();
+			deadline = now + q.remaining_ms;
+			armed = true;
+		} else if (!q.already_answered) {
+			const newDeadline = Date.now() + q.remaining_ms;
+			if (Math.abs(newDeadline - deadline) > 400) {
+				deadline = newDeadline;
+			}
+		} else {
+			deadline = 0;
+		}
+	}
+
+	function resetAnswerUi(q: NonNullable<typeof question>) {
+		const meta = q.metadata ?? {};
+		const answer = q.already_answered ? q.my_answer : null;
+		selectedSingle = typeof answer === 'number' ? answer : null;
+		selectedMulti = Array.isArray(answer) && q.type === 'multiple_select' ? [...(answer as number[])] : [];
+		fillText = typeof answer === 'string' && q.type === 'fill_in_the_blank' ? answer : '';
+		openText = typeof answer === 'string' && q.type === 'open_ended' ? answer : '';
+		const lefts = Array.isArray(meta.lefts) ? meta.lefts : [];
+		selectedMatch = Array.isArray(answer) && q.type === 'match' ? [...(answer as string[])] : lefts.map(() => '');
+		if (q.type === 'reorder') {
+			reorderOrder = Array.isArray(answer)
+				? (answer as string[]).map((txt) => q.options.indexOf(txt)).filter((i) => i >= 0)
+				: q.options.map((_, i) => i);
+			if (reorderOrder.length !== q.options.length) reorderOrder = q.options.map((_, i) => i);
+		} else {
+			reorderOrder = [];
+		}
+		const blankCount = Number(meta.blank_count ?? 0);
+		dndSelections = Array.isArray(answer) && q.type === 'drag_and_drop' ? [...(answer as string[])] : Array(blankCount).fill('');
+		activeChip = null;
+		hotspotPick = answer && typeof answer === 'object' && 'x' in answer && 'y' in answer ? { x: Number((answer as { x: number }).x), y: Number((answer as { y: number }).y) } : null;
+		recordedData = answer && typeof answer === 'object' && 'media' in answer ? String((answer as { media: string }).media) : '';
+		hasDrawn = false;
+		recordError = '';
+		recordSec = 0;
+	}
+
+	// Időtúllépés kezelése: automatikus beküldés válasz nélkül
+	$effect(() => {
+		const q = question;
+		if (!game || game.session.status !== 'active' || !q || feedback !== null || submitting) return;
+		if (q.type === 'slide') return;
+		if (q.already_answered) return;
+		if (paused || q.revealed) return;
+		// Csak a ténylegesen betöltött, aktív időzítővel rendelkező kérdésre fusson le
+		if (currentQuestionId !== q.id) return;
+		if (deadline <= 0) return;
+		if (remainingMs > 0) return;
+		if (timedOutFor === q.id) return;
+		timedOutFor = q.id;
+		void submit(null);
+	});
+
+	async function submit(answer: AnswerValue) {
+		if (!game || !game.question || submitting || feedback !== null) return;
+		const q = game.question;
+
+		if (answer !== null) {
+			if (Array.isArray(answer) && answer.length === 0) {
+				answerError = 'Válassz legalább egy választ!';
+				return;
+			}
+			if (typeof answer === 'string' && answer.trim() === '') {
+				answerError = 'Írj be egy választ!';
+				return;
+			}
+		}
+
+		submitting = true;
+		answerError = '';
+		try {
+			const data = await api<AnswerFeedback>('/play/answer.php', {
+				method: 'POST',
+				body: { token, question_id: q.id, selected_answer: answer }
+			});
+			feedback = data;
+			answeredQuestion = {
+				type: q.type,
+				options: q.options,
+				question_text: q.question_text,
+				metadata: data.metadata ?? q.metadata ?? {}
+			};
+			deadline = 0;
+			armed = false;
+			if (game) {
+				game.participant.score = data.score;
+				game.participant.streak = data.streak;
+				game.participant.powerups = data.powerups;
+				game.rank = data.rank;
+			}
+		} catch (e) {
+			answerError = e instanceof ApiError ? e.message : 'Nem sikerült elküldeni a választ.';
+			if (e instanceof ApiError && e.status === 409) {
+				await load(false);
+			}
+		} finally {
+			submitting = false;
+		}
+	}
+
+	async function usePowerup(powerup: string) {
+		if (!game || !game.question || powerupBusy || submitting || feedback !== null) return;
+		powerupBusy = true;
+		powerupError = '';
+		try {
+			const data = await api<{ powerups: string[]; hidden_options: number[]; double_points: boolean }>(
+				'/play/powerup.php',
+				{ method: 'POST', body: { token, question_id: game.question.id, powerup } }
+			);
+			game.participant.powerups = data.powerups;
+			hiddenOptions = data.hidden_options;
+			doubleActive = data.double_points;
+			if (selectedSingle !== null && hiddenOptions.includes(selectedSingle)) selectedSingle = null;
+			selectedMulti = selectedMulti.filter((i) => !hiddenOptions.includes(i));
+		} catch (e) {
+			powerupError = e instanceof ApiError ? e.message : 'Nem sikerült használni a power-upot.';
+			if (e instanceof ApiError && e.status === 409) {
+				await load(false);
+			}
+		} finally {
+			powerupBusy = false;
+		}
+	}
+
+	function chooseSingle(i: number) {
+		if (submitting || hiddenOptions.includes(i)) return;
+		selectedSingle = i;
+		void submit(i);
+	}
+
+	function toggleMulti(i: number) {
+		if (hiddenOptions.includes(i)) return;
+		if (selectedMulti.includes(i)) {
+			selectedMulti = selectedMulti.filter((x) => x !== i);
+		} else {
+			selectedMulti = [...selectedMulti, i].sort((a, b) => a - b);
+		}
+	}
+
+	function submitMulti() {
+		void submit([...selectedMulti]);
+	}
+
+	function submitFill(event: SubmitEvent) {
+		event.preventDefault();
+		void submit(fillText);
+	}
+
+	function submitOpen(event: SubmitEvent) {
+		event.preventDefault();
+		void submit(openText);
+	}
+
+	function submitReorder() {
+		if (!game?.question) return;
+		void submit(reorderOrder.map((i) => game!.question!.options[i]));
+	}
+
+	function moveReorder(i: number, dir: -1 | 1) {
+		const j = i + dir;
+		if (j < 0 || j >= reorderOrder.length) return;
+		const arr = [...reorderOrder];
+		[arr[i], arr[j]] = [arr[j], arr[i]];
+		reorderOrder = arr;
+	}
+
+	function dropReorder(targetIndex: number) {
+		if (dragReorderIndex === null || dragReorderIndex === targetIndex) return;
+		const arr = [...reorderOrder];
+		const [moved] = arr.splice(dragReorderIndex, 1);
+		arr.splice(targetIndex, 0, moved);
+		reorderOrder = arr;
+		dragReorderIndex = null;
+	}
+
+	function setMatch(leftIndex: number, rightText: string) {
+		const next = [...selectedMatch];
+		// Ha ugyanazt a jobb elemet korábban máshova tettük, cseréljük ki
+		const prev = next.indexOf(rightText);
+		if (prev >= 0 && prev !== leftIndex) next[prev] = next[leftIndex] ?? '';
+		next[leftIndex] = rightText;
+		selectedMatch = next;
+	}
+
+	function submitMatch() {
+		if (selectedMatch.some((v) => !v)) {
+			answerError = 'Párosítsd össze az összes bal oldali elemet!';
+			return;
+		}
+		void submit(selectedMatch);
+	}
+
+	function placeChipInBlank(blankIndex: number) {
+		if (!activeChip) return;
+		const next = [...dndSelections];
+		const prev = next.indexOf(activeChip);
+		if (prev >= 0 && prev !== blankIndex) next[prev] = next[blankIndex] ?? '';
+		next[blankIndex] = activeChip;
+		dndSelections = next;
+		activeChip = null;
+		answerError = '';
+	}
+
+	function onChipDrop(blankIndex: number, event: DragEvent) {
+		event.preventDefault();
+		const txt = event.dataTransfer?.getData('text/plain') ?? '';
+		if (!txt) return;
+		activeChip = txt;
+		placeChipInBlank(blankIndex);
+	}
+
+	function submitDnd() {
+		if (dndSelections.some((v) => !v)) {
+			answerError = 'Töltsd ki az összes üres helyet!';
+			return;
+		}
+		void submit(dndSelections);
+	}
+
+	function hotspotClick(event: MouseEvent) {
+		const img = event.currentTarget as HTMLImageElement;
+		const rect = img.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return;
+		const x = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+		const y = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+		hotspotPick = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+	}
+
+	function submitHotspot() {
+		if (!hotspotPick) {
+			answerError = 'Kattints a kép egy pontjára!';
+			return;
+		}
+		void submit(hotspotPick);
+	}
+
+	// ---- Rajztábla ----
+	function initCanvas(node: HTMLCanvasElement) {
+		canvasEl = node;
+		const ctx = node.getContext('2d');
+		if (!ctx) return;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, node.width, node.height);
+		ctx.lineWidth = 4;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
+		ctx.strokeStyle = '#1e293b';
+	}
+
+	function canvasPoint(event: PointerEvent | MouseEvent) {
+		const node = canvasEl;
+		if (!node) return { x: 0, y: 0 };
+		const rect = node.getBoundingClientRect();
+		return {
+			x: ((event.clientX - rect.left) / rect.width) * node.width,
+			y: ((event.clientY - rect.top) / rect.height) * node.height
+		};
+	}
+
+	function drawStart(event: PointerEvent) {
+		const ctx = canvasEl?.getContext('2d');
+		if (!ctx) return;
+		drawing = true;
+		lastPoint = canvasPoint(event);
+		canvasEl?.setPointerCapture(event.pointerId);
+	}
+
+	function drawMove(event: PointerEvent) {
+		if (!drawing) return;
+		const ctx = canvasEl?.getContext('2d');
+		if (!ctx) return;
+		const p = canvasPoint(event);
+		ctx.beginPath();
+		ctx.moveTo(lastPoint.x, lastPoint.y);
+		ctx.lineTo(p.x, p.y);
+		ctx.stroke();
+		lastPoint = p;
+		hasDrawn = true;
+	}
+
+	function drawEnd() {
+		drawing = false;
+	}
+
+	function clearCanvas() {
+		const ctx = canvasEl?.getContext('2d');
+		if (!ctx || !canvasEl) return;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+		hasDrawn = false;
+	}
+
+	function submitDraw() {
+		if (!canvasEl || !hasDrawn) {
+			answerError = 'Előbb rajzolj a táblára!';
+			return;
+		}
+		void submit(canvasEl.toDataURL('image/png'));
+	}
+
+	// ---- Hang / videó rögzítés ----
+	async function startRecording() {
+		if (!game?.question) return;
+		recordError = '';
+		if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+			recordError = 'A böngésződ nem támogatja a felvételt.';
+			return;
+		}
+		try {
+			const isVideo = game.question.type === 'video_response';
+			mediaStream = await navigator.mediaDevices.getUserMedia(isVideo ? { audio: true, video: true } : { audio: true });
+			recorder = new MediaRecorder(mediaStream);
+			recordChunks = [];
+			recorder.ondataavailable = (ev: BlobEvent) => {
+				if (ev.data && ev.data.size > 0) recordChunks.push(ev.data);
+			};
+			recorder.onstop = () => {
+				const blob = new Blob(recordChunks, { type: recorder?.mimeType || (isVideo ? 'video/webm' : 'audio/webm') });
+				const reader = new FileReader();
+				reader.onload = () => {
+					recordedData = String(reader.result ?? '');
+				};
+				reader.readAsDataURL(blob);
+				mediaStream?.getTracks().forEach((t) => t.stop());
+				mediaStream = null;
+			};
+			recorder.start();
+			recording = true;
+			recordSec = 0;
+			if (recordTimer) clearInterval(recordTimer);
+			recordTimer = setInterval(() => {
+				recordSec += 1;
+				const max = Number(game?.question?.metadata?.max_seconds ?? 30);
+				if (recordSec >= max) stopRecording();
+			}, 1000);
+		} catch {
+			recordError = 'Nem kaptunk engedélyt a mikrofon/kamera használatához.';
+			recording = false;
+		}
+	}
+
+	function stopRecording() {
+		if (recordTimer) clearInterval(recordTimer);
+		recordTimer = undefined;
+		recording = false;
+		if (recorder && recorder.state !== 'inactive') recorder.stop();
+	}
+
+	function submitRecorded() {
+		if (!recordedData) {
+			answerError = 'Előbb készíts felvételt!';
+			return;
+		}
+		void submit(recordedData);
+	}
+
+	function nextQuestion() {
+		feedback = null;
+		answeredQuestion = null;
+		armed = true;
+		currentQuestionId = null;
+		deadline = 0;
+		answerError = '';
+		void load(true);
+	}
+
+	function leave() {
+		stopRecording();
+		clearParticipantToken(sessionId);
+		goto('/');
+	}
+
+	function answerText(type: QuestionType, options: string[], value: AnswerValue, meta?: QuestionMetadata): string {
+		if (value === null || value === undefined) return 'Nem érkezett válasz';
+		if (type === 'fill_in_the_blank' || type === 'open_ended') return String(value);
+		if (type === 'draw') return 'Rajz elküldve';
+		if (type === 'audio_response') return 'Hangfelvétel elküldve';
+		if (type === 'video_response') return 'Videófelvétel elküldve';
+		if (type === 'slide') return 'Dia megtekintve';
+		if (type === 'reorder' && Array.isArray(value)) return (value as string[]).join(' → ');
+		if (type === 'drag_and_drop' && Array.isArray(value)) return (value as string[]).join(' | ');
+		if (type === 'hotspot' && typeof value === 'object') {
+			const p = value as { x: number; y: number };
+			return `Kattintás: ${Math.round(p.x)}%, ${Math.round(p.y)}%`;
+		}
+		if (type === 'match' && Array.isArray(value)) {
+			const pairs = Array.isArray(meta?.pairs)
+				? meta!.pairs
+				: Array.isArray(meta?.lefts)
+					? (meta!.lefts as string[]).map((left) => ({ left, right: '' }))
+					: [];
+			return (value as string[]).map((right, i) => `${pairs[i]?.left ?? i + 1} → ${right}`).join('; ');
+		}
+		if (Array.isArray(value)) {
+			if (value.length === 0) return 'Nem érkezett válasz';
+			return (value as number[]).map((i) => `${i + 1}. ${options[i] ?? ''}`).join(', ');
+		}
+		if (typeof value === 'number') return `${value + 1}. ${options[value] ?? ''}`;
+		return String(value);
+	}
+
+	function correctText(type: QuestionType, options: string[], correct: (number | string)[], meta?: QuestionMetadata): string {
+		if (type === 'poll') return 'Nincs helyes válasz (szavazás).';
+		if (type === 'fill_in_the_blank') return correct.join(' / ');
+		if (type === 'open_ended') return 'Szabad szöveges válasz (kézi értékelés).';
+		if (type === 'draw' || type === 'audio_response' || type === 'video_response') return 'A hoszt értékeli.';
+		if (type === 'slide') return '–';
+		if (type === 'reorder') return correct.map((c) => String(c)).join(' → ');
+		if (type === 'match') {
+			const pairs = Array.isArray(meta?.pairs) ? meta!.pairs : [];
+			return pairs.map((p) => `${p.left} → ${p.right}`).join('; ');
+		}
+		if (type === 'drag_and_drop') {
+			const blanks = Array.isArray(meta?.blanks) ? meta!.blanks : [];
+			return blanks.map((b, i) => `${i + 1}. ${Array.isArray(b) ? b.join(' / ') : b}`).join(' | ');
+		}
+		if (type === 'hotspot') {
+			const z = meta?.target_zone;
+			return z ? `Célzóna: x ${z.x}%, y ${z.y}%, sugár ${z.radius}%` : 'Célzóna';
+		}
+		return correct.map((c) => `${(Number(c) + 1)}. ${options[Number(c)] ?? ''}`).join(', ');
+	}
+
+	function isCorrectReviewOption(options: string[], correct: (number | string)[], i: number): boolean {
+		return correct.some((c) => typeof c === 'number' && c === i);
+	}
+
+	function isMyReviewOption(my: AnswerValue, i: number): boolean {
+		if (Array.isArray(my)) return (my as (number | string)[]).includes(i);
+		return my === i;
+	}
+</script>
+
+<div class="min-h-screen bg-gradient-to-br from-violet-700 via-indigo-700 to-slate-900 text-white">
+	<!-- Felső sáv -->
+	{#if game && !fatal}
+		<header class="border-b border-white/10 bg-black/20">
+			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+				<div class="flex min-w-0 items-center gap-3">
+					<span class="text-2xl">{avatarEmoji(game.participant.avatar)}</span>
+					<div class="min-w-0">
+						<p class="truncate text-sm font-bold">{game.participant.nickname}</p>
+						<p class="truncate text-xs text-violet-200">{game.quiz.title}</p>
+					</div>
+				</div>
+				<div class="flex items-center gap-2 text-sm">
+					<span class="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 font-semibold">
+						<Trophy size={14} class="text-amber-300" /> {game.rank}. / {game.total_participants}
+					</span>
+					{#if game.participant.streak >= 2}
+						<span class="flex items-center gap-1 rounded-full bg-orange-500/25 px-3 py-1.5 font-semibold text-orange-200">
+							<Flame size={14} /> {game.participant.streak}
+						</span>
+					{/if}
+					<span class="rounded-full bg-violet-500/40 px-3 py-1.5 font-bold tabular-nums">
+						{game.participant.score} pont
+					</span>
+				</div>
+			</div>
+		</header>
+	{/if}
+
+	<main class="mx-auto max-w-4xl px-4 py-6 sm:py-10">
+		{#if fatal}
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<p class="text-lg font-bold">Nem tudod folytatni a játékot</p>
+				<p class="mt-2 text-sm text-slate-500">{fatal}</p>
+				<a href="/join" class="btn-primary mt-6"><DoorOpen size={18} /> Belépés kóddal</a>
+			</div>
+		{:else if loading}
+			<div class="flex justify-center py-24 text-white"><LoaderCircle class="animate-spin" size={40} /></div>
+		{:else if !game}
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<p class="text-lg font-bold">Kapcsolódási hiba</p>
+				<p class="mt-2 text-sm text-slate-500">{error || 'Nem sikerült elérni a szervert.'}</p>
+				<button type="button" class="btn-primary mt-6" onclick={() => load(true)}>Újrapróbálom</button>
+			</div>
+		{:else if completed && game.review}
+			<!-- EREDMÉNYEK ÉS ÁTTEKINTÉS -->
+			{@const review = game.review}
+			{@const scored = review.filter((r) => !['poll', 'slide'].includes(r.type) && r.my_is_correct !== null)}
+			{@const correctCount = scored.filter((r) => r.my_is_correct === true).length}
+			{@const accuracy = scored.length > 0 ? Math.round((correctCount / scored.length) * 100) : 0}
+			<div class="text-center">
+				<div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white/15 text-4xl">
+					{avatarEmoji(game.participant.avatar)}
+				</div>
+				<h1 class="mt-4 text-3xl font-extrabold">
+					{game.session.status === 'finished' ? 'Vége a játéknak!' : 'Minden kérdésre válaszoltál!'}
+				</h1>
+				<p class="mt-1 text-violet-200">{game.participant.nickname}</p>
+				{#if game.session.status !== 'finished'}
+					<p class="mt-2 text-xs text-violet-200">A helyezésed még változhat, amíg a hoszt le nem zárja a játékot.</p>
+				{/if}
+
+				<div class="mt-6 grid grid-cols-3 gap-3">
+					<div class="rounded-2xl bg-white/10 p-4">
+						<p class="text-xs uppercase tracking-wide text-violet-200">Helyezés</p>
+						<p class="mt-1 text-2xl font-extrabold">{game.rank}. <span class="text-sm font-medium text-violet-200">/ {game.total_participants}</span></p>
+					</div>
+					<div class="rounded-2xl bg-white/10 p-4">
+						<p class="text-xs uppercase tracking-wide text-violet-200">Pontszám</p>
+						<p class="mt-1 text-2xl font-extrabold">{game.participant.score}</p>
+					</div>
+					<div class="rounded-2xl bg-white/10 p-4">
+						<p class="text-xs uppercase tracking-wide text-violet-200">Pontosság</p>
+						<p class="mt-1 text-2xl font-extrabold">{accuracy}%</p>
+					</div>
+				</div>
+
+				<div class="mt-6 flex flex-wrap justify-center gap-3">
+					<button type="button" class="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-semibold text-violet-700 transition hover:bg-violet-50" onclick={leave}>
+						Kilépés
+					</button>
+				</div>
+			</div>
+
+			<h2 class="mt-10 mb-4 text-lg font-bold">Kérdések áttekintése</h2>
+			<div class="space-y-4">
+				{#each review as r (r.id)}
+					<div class="rounded-2xl bg-white p-5 text-slate-900 shadow-lg">
+						<div class="flex items-start gap-3">
+							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white {r.my_is_correct === true ? 'bg-emerald-500' : r.my_is_correct === false ? 'bg-rose-500' : 'bg-slate-400'}">
+								{r.index + 1}
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="font-bold">{r.question_text}</p>
+								{#if r.media_url}
+									<img src={r.media_url} alt="Kérdés képe" class="mt-2 max-h-48 rounded-lg object-contain" />
+								{/if}
+							</div>
+							{#if r.my_is_correct === true}
+								<span class="flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700"><Check size={14} /> +{r.my_points} pont</span>
+							{:else if r.my_is_correct === false}
+								<span class="flex shrink-0 items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700"><X size={14} /> 0 pont</span>
+							{:else}
+								<span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">
+									{r.type === 'poll' ? 'Szavazat' : r.type === 'slide' ? 'Dia' : r.my_is_correct === null ? 'Nincs értékelve' : 'Válasz'}
+								</span>
+							{/if}
+						</div>
+
+													{#if isOptionType(r.type)}
+							<ul class="mt-3 space-y-1.5">
+								{#each r.options as option, i}
+									{@const isCorrect = isCorrectReviewOption(r.options, r.correct_answers, i)}
+									{@const isMine = isMyReviewOption(r.my_answer, i)}
+									<li class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm {isCorrect ? 'bg-emerald-50 font-semibold text-emerald-800' : isMine ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-600'}">
+										{#if isCorrect}<Check size={15} class="shrink-0 text-emerald-600" />{:else if isMine}<X size={15} class="shrink-0 text-rose-600" />{:else}<span class="h-4 w-4 shrink-0"></span>{/if}
+										<span class="min-w-0 flex-1">{option}</span>
+										{#if isMine}<span class="shrink-0 text-[11px] font-semibold uppercase opacity-70">A te válaszod</span>{/if}
+									</li>
+								{/each}
+							</ul>
+						{:else if r.type !== 'slide'}
+							<div class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+								<div class="rounded-lg bg-slate-50 px-3 py-2">
+									<p class="text-xs text-slate-400">A te válaszod</p>
+									<p class="font-semibold {r.my_is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(r.type, r.options, r.my_answer, r.metadata)}</p>
+								</div>
+								{#if r.my_answer && typeof r.my_answer === 'object' && 'media' in r.my_answer}
+									<div class="rounded-lg bg-slate-50 px-3 py-2 sm:col-span-2">
+										<p class="text-xs text-slate-400">A te válaszod</p>
+										{#if r.type === 'draw'}
+											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" class="mt-1 max-h-64 rounded-lg border border-slate-200 bg-white" />
+										{:else if r.type === 'audio_response'}
+											<audio controls src={(r.my_answer as { media: string }).media} class="mt-1 w-full"></audio>
+										{:else}
+											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 rounded-lg"></video>
+										{/if}
+									</div>
+								{/if}
+								<div class="rounded-lg bg-emerald-50 px-3 py-2">
+									<p class="text-xs text-emerald-600">{isManualType(r.type) ? 'Értékelés' : 'Helyes válasz'}</p>
+									<p class="font-semibold text-emerald-800">{correctText(r.type, r.options, r.correct_answers, r.metadata)}</p>
+								</div>
+							</div>
+						{/if}
+
+						{#if r.explanation}
+							<p class="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
+								<span class="font-semibold">Magyarázat:</span> {r.explanation}
+							</p>
+						{/if}
+					</div>
+				{/each}
+			</div>
+
+			{#if game.session.status !== 'finished'}
+				<div class="mt-8 rounded-2xl bg-white/10 p-5 text-center text-sm text-violet-100">
+					<Hourglass class="mx-auto mb-2" size={20} />
+					Várunk a hosztra, hogy lezárja a játékot...
+				</div>
+			{/if}
+
+		{:else if game.session.status === 'waiting'}
+			<!-- VÁRÓTEREM -->
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<div class="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-violet-100 text-5xl">
+					{avatarEmoji(game.participant.avatar)}
+				</div>
+				<h1 class="mt-4 text-2xl font-extrabold">Bent vagy a váróteremben!</h1>
+				<p class="mt-1 text-slate-500">
+					Szia, <b>{game.participant.nickname}</b>! A hoszt hamarosan elindítja a játékot.
+				</p>
+				<div class="mt-6 animate-pulse rounded-2xl bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-700">
+					Várakozás a játék kezdetére...
+				</div>
+				<p class="mt-4 text-xs text-slate-400">Belépőkód: <span class="font-mono font-bold tracking-widest">{game.session.join_code}</span></p>
+			</div>
+
+		{:else if feedback}
+			<!-- VISSZAJELZÉS A VÁLASZRA -->
+			<div class="mx-auto max-w-2xl">
+				<div class="rounded-3xl bg-white p-6 text-center text-slate-900 shadow-xl sm:p-8">
+					{#if feedback.is_correct === null}
+						<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+							<Check size={34} />
+						</div>
+						{#if answeredQuestion?.type === 'slide'}
+							<h2 class="mt-4 text-2xl font-extrabold">Dia megtekintve</h2>
+						{:else if answeredQuestion?.type === 'poll'}
+							<h2 class="mt-4 text-2xl font-extrabold">Köszönjük a szavazatodat!</h2>
+						{:else if feedback.selected_answer === null && answeredQuestion && isManualType(answeredQuestion.type)}
+							<h2 class="mt-4 text-2xl font-extrabold">Nem érkezett válasz</h2>
+							<p class="mt-1 text-sm text-slate-500">Az idő lejárt, a hoszt értékeli a válaszokat.</p>
+						{:else}
+							<h2 class="mt-4 text-2xl font-extrabold">Válasz elküldve!</h2>
+							<p class="mt-1 text-sm text-slate-500">A válaszodat a hoszt értékeli.</p>
+						{/if}
+					{:else if feedback.is_correct}
+						<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+							<Check size={34} />
+						</div>
+						<h2 class="mt-4 text-2xl font-extrabold text-emerald-600">Helyes válasz!</h2>
+						<p class="mt-1 text-3xl font-extrabold text-emerald-600">+{feedback.points_earned} pont</p>
+						{#if feedback.double_points_applied}
+							<p class="mt-1 text-xs font-bold text-amber-600">2x pont power-up érvényesült!</p>
+						{/if}
+					{:else}
+						<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+							<X size={34} />
+						</div>
+						<h2 class="mt-4 text-2xl font-extrabold text-rose-600">Sajnos nem talált!</h2>
+						<p class="mt-1 text-sm text-slate-500">Ezúttal nem jár pont.</p>
+					{/if}
+
+					{#if answeredQuestion}
+						<p class="mt-4 text-sm font-semibold text-slate-600">{answeredQuestion.question_text}</p>
+					{/if}
+
+					{#if feedback.is_correct === null}
+						<div class="mt-5 rounded-2xl bg-slate-50 px-4 py-3 text-sm">
+							<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{answeredQuestion?.type === 'poll' ? 'A szavazatod' : 'A válaszod'}</p>
+							<p class="mt-0.5 font-bold text-slate-800">{answerText(answeredQuestion?.type ?? 'poll', answeredQuestion?.options ?? [], feedback.selected_answer, answeredQuestion?.metadata)}</p>
+						</div>
+						{#if answeredQuestion?.type === 'poll' && feedback.poll_counts}
+							{@const totalVotes = feedback.poll_total ?? 0}
+							<div class="mt-4 space-y-2 text-left text-sm">
+								{#each answeredQuestion.options as option, i}
+									{@const cnt = Number(feedback.poll_counts?.[String(i)] ?? 0)}
+									{@const pct = totalVotes > 0 ? Math.round((cnt / totalVotes) * 100) : 0}
+									<div>
+										<div class="flex items-center justify-between gap-2">
+											<span class="font-semibold text-slate-700">{option}</span>
+											<span class="text-xs font-bold text-slate-600">{pct}% ({cnt})</span>
+										</div>
+										<div class="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">
+											<div class="h-full rounded-full bg-violet-500 transition-all duration-500" style="width: {pct}%"></div>
+										</div>
+									</div>
+								{/each}
+								<p class="text-center text-xs text-slate-400">{totalVotes} szavazat</p>
+							</div>
+						{/if}
+					{:else}
+						{@const fbMeta = feedback.metadata ?? answeredQuestion?.metadata}
+						<div class="mt-5 grid gap-2 text-left text-sm sm:grid-cols-2">
+							<div class="rounded-2xl bg-slate-50 px-4 py-3">
+								<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">A te válaszod</p>
+								<p class="mt-0.5 font-bold {feedback.is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.selected_answer, fbMeta)}</p>
+							</div>
+							{#if feedback.correct_answers.length > 0 || (feedback.metadata && answeredQuestion && ['match', 'drag_and_drop', 'hotspot'].includes(answeredQuestion.type))}
+								<div class="rounded-2xl bg-emerald-50 px-4 py-3">
+									<p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Helyes válasz</p>
+									<p class="mt-0.5 font-bold text-emerald-800">{correctText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.correct_answers, fbMeta)}</p>
+								</div>
+							{/if}
+						</div>
+					{/if}
+
+					{#if feedback.explanation}
+						<p class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
+							<span class="font-semibold">Magyarázat:</span> {feedback.explanation}
+						</p>
+					{/if}
+
+					{#if feedback.powerups_gained.length > 0}
+						<div class="mt-4 flex flex-wrap justify-center gap-2">
+							{#each feedback.powerups_gained as pu}
+								<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+									<Zap size={14} /> Új bónusz: {POWERUP_LABELS[pu] ?? pu}
+								</span>
+							{/each}
+						</div>
+					{/if}
+
+					<div class="mt-5 flex flex-wrap justify-center gap-2 text-sm text-slate-500">
+						<span class="rounded-full bg-slate-100 px-3 py-1">Pontszám: <b class="text-slate-800">{feedback.score}</b></span>
+						<span class="rounded-full bg-slate-100 px-3 py-1">Helyezés: <b class="text-slate-800">{feedback.rank}. / {feedback.total_participants}</b></span>
+						{#if feedback.streak >= 2}
+							<span class="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 font-semibold text-orange-700"><Flame size={13} /> {feedback.streak} sorozat</span>
+						{/if}
+					</div>
+
+					{#if !isHostPaced}
+						<button type="button" class="btn-primary mt-6 w-full !py-3.5 !text-base" onclick={nextQuestion}>
+							{feedback.finished_all_questions ? 'Eredmények megtekintése' : 'Következő kérdés'}
+							<ArrowRight size={18} />
+						</button>
+					{:else}
+						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
+							<LoaderCircle class="animate-spin" size={16} /> Várj a hoszt következő kérdésére...
+						</p>
+					{/if}
+				</div>
+			</div>
+
+		{:else if question}
+			<!-- AKTÍV KÉRDÉS -->
+			{#if question.type === 'slide'}
+				<!-- INFORMÁCIÓS DIA -->
+				<div class="rounded-3xl bg-white p-6 text-slate-900 shadow-xl sm:p-8">
+					<p class="text-xs font-bold uppercase tracking-wide text-violet-600">Információs dia</p>
+					<h2 class="mt-2 text-2xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					{#if question.media_url}
+						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
+							<video controls src={question.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"></video>
+						{:else}
+							<img src={question.media_url} alt="Dia képe" class="mt-4 max-h-72 rounded-xl object-contain" />
+						{/if}
+					{/if}
+					{#if typeof question.metadata?.body === 'string' && question.metadata.body}
+						<p class="mt-4 whitespace-pre-line text-lg leading-relaxed text-slate-700">{question.metadata.body}</p>
+					{/if}
+					{#if isHostPaced}
+						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
+							<LoaderCircle class="animate-spin" size={16} /> A hoszt lépteti tovább...
+						</p>
+					{:else}
+						<button type="button" class="btn-primary mt-6 w-full !py-3.5 !text-base" disabled={submitting} onclick={() => submit('seen')}>
+							{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<ArrowRight size={18} />{/if}
+							Tovább
+						</button>
+					{/if}
+				</div>
+			{:else if question.revealed}
+				<!-- HELYES VÁLASZ FELFEDVE -->
+				<div class="mx-auto max-w-2xl">
+					<div class="rounded-3xl bg-white p-6 text-center text-slate-900 shadow-xl sm:p-8">
+						{#if question.already_answered && question.my_is_correct === true}
+							<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+								<Check size={34} />
+							</div>
+							<h2 class="mt-4 text-2xl font-extrabold text-emerald-600">Helyes válasz!</h2>
+							<p class="mt-1 text-3xl font-extrabold text-emerald-600">+{question.my_points ?? 0} pont</p>
+						{:else if question.already_answered && question.my_is_correct === false}
+							<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+								<X size={34} />
+							</div>
+							<h2 class="mt-4 text-2xl font-extrabold text-rose-600">Sajnos nem talált!</h2>
+						{:else}
+							<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+								<Eye size={30} />
+							</div>
+							<h2 class="mt-4 text-2xl font-extrabold">A hoszt felfedte a helyes választ</h2>
+							{#if !question.already_answered}
+								<p class="mt-1 text-sm text-slate-500">Erre a kérdésre nem adtál választ.</p>
+							{/if}
+						{/if}
+
+						{#if isRevealableType(question.type)}
+							<div class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm">
+								<p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Helyes válasz</p>
+								<p class="mt-0.5 font-bold text-emerald-800">{correctText(question.type, question.options, question.correct_answers ?? [], question.metadata)}</p>
+							</div>
+						{/if}
+						{#if question.explanation}
+							<p class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
+								<span class="font-semibold">Magyarázat:</span> {question.explanation}
+							</p>
+						{/if}
+
+						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
+							<LoaderCircle class="animate-spin" size={16} /> Várj a hoszt következő kérdésére...
+						</p>
+					</div>
+				</div>
+			{:else if paused && !question.already_answered}
+				<!-- SZÜNETELTETVE -->
+				<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+					<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+						<Pause size={32} />
+					</div>
+					<h2 class="mt-4 text-2xl font-extrabold">Az időzítő szünetel</h2>
+					<p class="mt-1 text-slate-500">A hoszt szüneteltette a kérdést. Hamarosan folytatjuk.</p>
+					<p class="mt-4 inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-1.5 text-sm font-bold text-slate-700">
+						<Clock size={15} /> {remainingSec} mp van hátra
+					</p>
+				</div>
+			{:else if question.already_answered}
+				<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+					<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+						<Check size={34} />
+					</div>
+					<h2 class="mt-4 text-2xl font-extrabold">Válasz elküldve!</h2>
+					<p class="mt-1 text-slate-500">
+						{question.type === 'poll' ? 'Köszönjük a szavazatodat.' : 'Várj a hoszt következő kérdésére...'}
+					</p>
+					<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500" size={22} />
+				</div>
+			{:else}
+				<div class="rounded-3xl bg-white p-5 text-slate-900 shadow-xl sm:p-8">
+					<div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+						<span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
+							Kérdés {(question.index ?? 0) + 1} / {game.session.question_count}
+						</span>
+						<span class="flex items-center gap-1 font-bold {remainingSec <= 5 ? 'text-rose-600' : 'text-slate-600'}">
+							<Clock size={16} /> {remainingSec} mp
+						</span>
+					</div>
+
+					<!-- Időzítő sáv -->
+					<div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-100">
+						<div
+							class="h-full rounded-full transition-all duration-100 {remainingSec <= 5 ? 'bg-rose-500' : 'bg-violet-500'}"
+							style="width: {Math.min(100, (remainingMs / Math.max(1, question.time_limit * 1000)) * 100)}%"
+						></div>
+					</div>
+
+					<h2 class="mt-5 text-2xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					{#if question.media_url}
+						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+					{/if}
+
+					{#if answerError}
+						<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{answerError}</p>
+					{/if}
+
+					<div class="mt-6">
+						{#if question.type === 'fill_in_the_blank'}
+							<form class="flex flex-col gap-3 sm:flex-row" onsubmit={submitFill}>
+								<input
+									class="input !py-3.5 !text-lg"
+									placeholder="Írd be a választ..."
+									maxlength="300"
+									autocomplete="off"
+									disabled={submitting}
+									bind:value={fillText}
+								/>
+								<button type="submit" class="btn-primary !py-3.5" disabled={submitting}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Beküldés
+								</button>
+							</form>
+						{:else if question.type === 'open_ended'}
+							<form class="space-y-3" onsubmit={submitOpen}>
+								<textarea
+									class="input min-h-32 !py-3.5 !text-base"
+									placeholder="Írd ide a válaszod..."
+									maxlength="5000"
+									disabled={submitting}
+									bind:value={openText}
+								></textarea>
+								<button type="submit" class="btn-primary w-full !py-3.5" disabled={submitting}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Válasz beküldése
+								</button>
+							</form>
+						{:else if question.type === 'reorder'}
+							<p class="mb-3 text-sm text-slate-500">Húzd a elemeket a helyes sorrendbe, vagy használd a nyilakat.</p>
+							<ul class="space-y-2">
+								{#each reorderOrder as originalIndex, pos (originalIndex)}
+									<li
+										class="flex items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-3 py-3 text-slate-900 {dragReorderIndex === pos ? 'opacity-50' : ''}"
+										draggable={!submitting}
+										ondragstart={() => (dragReorderIndex = pos)}
+										ondragover={(e) => e.preventDefault()}
+										ondrop={() => dropReorder(pos)}
+										ondragend={() => (dragReorderIndex = null)}
+									>
+										<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{pos + 1}</span>
+										<span class="min-w-0 flex-1 font-semibold">{question.options[originalIndex]}</span>
+										<button type="button" class="btn-ghost !px-2" disabled={pos === 0 || submitting} onclick={() => moveReorder(pos, -1)} aria-label="Feljebb">↑</button>
+										<button type="button" class="btn-ghost !px-2" disabled={pos === reorderOrder.length - 1 || submitting} onclick={() => moveReorder(pos, 1)} aria-label="Lejjebb">↓</button>
+									</li>
+								{/each}
+							</ul>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitReorder}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Sorrend beküldése
+							</button>
+						{:else if question.type === 'match'}
+							<p class="mb-3 text-sm text-slate-500">Válaszd ki minden bal oldali elemhez a hozzá tartozó jobb oldali elemet.</p>
+							<div class="space-y-3">
+								{#each (question.metadata?.lefts ?? []) as left, i}
+									<div class="flex flex-col gap-2 rounded-2xl border-2 border-slate-200 p-3 sm:flex-row sm:items-center">
+										<span class="min-w-0 flex-1 font-semibold text-slate-800">{left}</span>
+										<select
+											class="input !w-full sm:!w-56"
+											value={selectedMatch[i] ?? ''}
+											disabled={submitting}
+											onchange={(e) => setMatch(i, e.currentTarget.value)}
+											aria-label={`${left} párja`}
+										>
+											<option value="">Válassz...</option>
+											{#each (question.metadata?.rights ?? []) as right}
+												<option value={right}>{right}</option>
+											{/each}
+										</select>
+									</div>
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitMatch}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Párosítás beküldése
+							</button>
+						{:else if question.type === 'drag_and_drop'}
+							<p class="mb-3 text-sm text-slate-500">Húzd a szavakat a helyükre, vagy kattints egy szóra, majd egy üres helyre.</p>
+							<div class="mb-4 flex flex-wrap gap-2">
+								{#each question.options as chip}
+									<button
+										type="button"
+										class="rounded-xl border-2 px-3 py-2 font-semibold transition {activeChip === chip ? 'border-violet-600 bg-violet-600 text-white' : dndSelections.includes(chip) ? 'border-slate-200 bg-slate-100 text-slate-400' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-400'}"
+										draggable={!submitting}
+										ondragstart={(e) => e.dataTransfer?.setData('text/plain', chip)}
+										disabled={submitting}
+										onclick={() => (activeChip = activeChip === chip ? null : chip)}
+									>
+										{chip}
+									</button>
+								{/each}
+							</div>
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">
+								{#each (question.metadata?.template ?? '').split('___') as part, i}
+									<span class="whitespace-pre-line">{part}</span>
+									{#if i < (question.metadata?.blank_count ?? 0)}
+										<button
+											type="button"
+											class="inline-flex min-w-24 items-center justify-center rounded-xl border-2 border-dashed px-3 py-1.5 text-base font-bold transition {dndSelections[i] ? 'border-violet-500 bg-violet-100 text-violet-800' : activeChip ? 'border-violet-400 bg-white text-violet-600' : 'border-slate-300 bg-white text-slate-400'}"
+											disabled={submitting}
+											ondragover={(e) => e.preventDefault()}
+											ondrop={(e) => onChipDrop(i, e)}
+											onclick={() => placeChipInBlank(i)}
+										>
+											{dndSelections[i] || '___'}
+										</button>
+									{/if}
+								{/each}
+							</div>
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitDnd}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Válasz beküldése
+							</button>
+						{:else if question.type === 'hotspot'}
+							<p class="mb-3 text-sm text-slate-500">Kattints a képen arra a pontra, amelyre a kérdés vonatkozik.</p>
+							<div class="relative overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-50">
+								<img
+									src={String(question.metadata?.image_url ?? question.media_url ?? '')}
+									alt="Hotspot kép"
+									class="block w-full cursor-crosshair select-none"
+									draggable="false"
+									onclick={hotspotClick}
+								/>
+								{#if hotspotPick}
+									<span
+										class="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-rose-500 bg-rose-500/30"
+										style="left: {hotspotPick.x}%; top: {hotspotPick.y}%"
+									></span>
+								{/if}
+							</div>
+							{#if hotspotPick}
+								<p class="mt-2 text-xs text-slate-500">Kijelölt pont: {hotspotPick.x}%, {hotspotPick.y}%</p>
+							{/if}
+							<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitHotspot}>
+								{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+								Válasz beküldése
+							</button>
+						{:else if question.type === 'draw'}
+							<p class="mb-3 text-sm text-slate-500">Rajzolj a táblára az egérrel vagy az ujjaddal.</p>
+							<canvas
+								class="block w-full touch-none rounded-2xl border-2 border-slate-200 bg-white"
+								width={Number(question.metadata?.width ?? 800)}
+								height={Number(question.metadata?.height ?? 500)}
+								style="aspect-ratio: {Number(question.metadata?.width ?? 800)} / {Number(question.metadata?.height ?? 500)}"
+								use:initCanvas
+								onpointerdown={drawStart}
+								onpointermove={drawMove}
+								onpointerup={drawEnd}
+								onpointerleave={drawEnd}
+							></canvas>
+							<div class="mt-3 flex flex-wrap gap-2">
+								<button type="button" class="btn-secondary !py-2" disabled={submitting} onclick={clearCanvas}><Eraser size={16} /> Törlés</button>
+								<button type="button" class="btn-primary !py-2" disabled={submitting || !hasDrawn} onclick={submitDraw}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Rajz beküldése
+								</button>
+							</div>
+						{:else if question.type === 'audio_response' || question.type === 'video_response'}
+							<p class="mb-3 text-sm text-slate-500">
+								{question.type === 'audio_response' ? 'Készíts hangfelvételt' : 'Készíts videófelvételt'} (max. {Number(question.metadata?.max_seconds ?? 30)} mp).
+							</p>
+							{#if recordError}<p class="mb-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{recordError}</p>{/if}
+							<div class="flex flex-wrap items-center gap-3">
+								{#if !recording}
+									<button type="button" class="btn-primary !py-3" disabled={submitting} onclick={startRecording}>
+										{#if question.type === 'video_response'}<Video size={18} />{:else}<Mic size={18} />{/if}
+										{recordedData ? 'Újrafelvétel' : 'Felvétel indítása'}
+									</button>
+								{:else}
+									<button type="button" class="rounded-xl bg-rose-600 px-5 py-3 font-bold text-white" onclick={stopRecording}>
+										■ Leállítás ({recordSec} mp)
+									</button>
+								{/if}
+								{#if recordedData && !recording}
+									<button type="button" class="btn-secondary !py-3" disabled={submitting} onclick={submitRecorded}>
+										{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+										Felvétel beküldése
+									</button>
+								{/if}
+							</div>
+							{#if recordedData && !recording}
+								<div class="mt-4">
+									{#if question.type === 'video_response'}
+										<video controls src={recordedData} class="max-h-64 w-full rounded-xl bg-black"></video>
+									{:else}
+										<audio controls src={recordedData} class="w-full"></audio>
+									{/if}
+								</div>
+							{/if}
+						{:else}
+							<div class="grid gap-3 sm:grid-cols-2">
+								{#each question.options as option, i}
+									{#if hiddenOptions.includes(i)}
+										<div class="flex items-center gap-3 rounded-2xl bg-slate-200 px-4 py-4 text-left font-semibold text-slate-400">
+											<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/60 text-sm font-bold">–</span>
+											<span class="min-w-0 flex-1 line-through">Kivéve (50-50)</span>
+										</div>
+									{:else if question.type === 'multiple_select'}
+										{@const active = selectedMulti.includes(i)}
+										<button
+											type="button"
+											class="flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {active ? 'ring-4 ring-slate-900/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'}"
+											disabled={submitting}
+											onclick={() => toggleMulti(i)}
+										>
+											<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/25 text-sm font-bold">{i + 1}</span>
+											<span class="min-w-0 flex-1">{option}</span>
+											{#if active}<Check size={20} class="shrink-0" />{/if}
+										</button>
+									{:else}
+										<button
+											type="button"
+											class="flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {selectedSingle === i ? 'ring-4 ring-slate-900/60' : 'opacity-90 hover:opacity-100'}"
+											disabled={submitting}
+											onclick={() => chooseSingle(i)}
+										>
+											<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/25 text-sm font-bold">{i + 1}</span>
+											<span class="min-w-0 flex-1">{option}</span>
+										</button>
+									{/if}
+								{/each}
+							</div>
+
+							{#if question.type === 'multiple_select'}
+								<button type="button" class="btn-primary mt-4 w-full !py-3.5 !text-base" disabled={submitting} onclick={submitMulti}>
+									{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
+									Válaszok beküldése
+								</button>
+								<p class="mt-2 text-center text-xs text-slate-400">Több helyes válasz is lehetséges.</p>
+							{:else if question.type === 'poll'}
+								<p class="mt-3 text-center text-xs text-slate-400">Szavazás: nincs rossz válasz, csak a véleményed számít.</p>
+							{/if}
+						{/if}
+					</div>
+				</div>
+
+				{#if game.session.powerups_enabled && !question.already_answered && isOptionType(question.type) && question.type !== 'poll'}
+					<div class="mt-4 flex flex-col items-center gap-2 text-xs">
+						{#if doubleActive}
+							<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3 py-1.5 font-bold text-slate-900">
+								<Zap size={13} /> 2x pont aktív a kérdésre
+							</span>
+						{/if}
+						{#if game.participant.powerups.length > 0}
+							<div class="flex flex-wrap items-center justify-center gap-2">
+								<span class="text-violet-200">Bónuszaid (kattints a használathoz):</span>
+								{#each game.participant.powerups as pu}
+									<button
+										type="button"
+										class="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold text-amber-200 transition hover:bg-white/25 disabled:opacity-50"
+										disabled={powerupBusy || submitting || powerupUsedOnQuestion}
+										onclick={() => usePowerup(pu)}
+									>
+										<Zap size={12} /> {POWERUP_LABELS[pu] ?? pu}
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#if powerupError}
+							<p class="text-rose-200">{powerupError}</p>
+						{/if}
+					</div>
+				{/if}
+			{/if}
+		{:else}
+			<!-- Nincs aktuális kérdés -->
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+				<Hourglass class="mx-auto text-violet-500" size={36} />
+				<h2 class="mt-3 text-xl font-extrabold">Várj a hosztra...</h2>
+				<p class="mt-1 text-sm text-slate-500">
+					A hoszt éppen a következő kérdést készíti elő, vagy a játékot zárja le.
+				</p>
+				<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500" size={22} />
+			</div>
+		{/if}
+	</main>
+</div>

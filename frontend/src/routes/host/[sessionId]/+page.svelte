@@ -1,0 +1,619 @@
+<script lang="ts">
+	import { onMount, onDestroy } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, ApiError, SSE_BASE } from '$lib/api';
+	import { auth } from '$lib/stores/auth.svelte';
+	import type { HostParticipant, HostState, LeaderboardEntry } from '$lib/types';
+	import { avatarEmoji } from '$lib/avatars';
+	import { isOptionType, isRevealableType } from '$lib/questions';
+	import Leaderboard from '$components/Leaderboard.svelte';
+	import QRCode from 'qrcode';
+	import {
+		Play,
+		SkipForward,
+		Square,
+		Copy,
+		Check,
+		Users,
+		LoaderCircle,
+		ArrowLeft,
+		BarChart3,
+		UserX,
+		Trophy,
+		Clock,
+		Pause,
+		Eye
+	} from 'lucide-svelte';
+
+	const sessionId = page.params.sessionId ?? '';
+
+	let hs = $state<HostState | null>(null);
+	let loading = $state(true);
+	let fatal = $state('');
+	let actionError = $state('');
+	let busy = $state(false);
+	let qrDataUrl = $state('');
+	let copied = $state(false);
+	let joinUrl = $state('');
+	let lastCode = '';
+	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let destroyed = false;
+
+	// Valós idejű frissítés SSE-vel, lassított polling biztonsági hálóval
+	let sse: EventSource | null = null;
+	let sseConnected = $state(false);
+	let loadInFlight = false;
+	let loadQueued = false;
+	let refreshScheduled = false;
+
+	onMount(async () => {
+		auth.init();
+		if (!auth.token) {
+			goto('/login');
+			return;
+		}
+		await load();
+		loading = false;
+		if (!fatal) {
+			connectSse();
+			schedulePoll();
+		}
+	});
+
+	onDestroy(() => {
+		destroyed = true;
+		if (pollTimer) clearTimeout(pollTimer);
+		closeSse();
+	});
+
+	function closeSse() {
+		sseConnected = false;
+		if (sse) {
+			sse.close();
+			sse = null;
+		}
+	}
+
+	function schedulePoll() {
+		if (destroyed) return;
+		if (pollTimer) clearTimeout(pollTimer);
+		pollTimer = setTimeout(async () => {
+			await load();
+			schedulePoll();
+		}, sseConnected ? 8000 : 1500);
+	}
+
+	function requestRefresh() {
+		if (destroyed || refreshScheduled) return;
+		refreshScheduled = true;
+		setTimeout(() => {
+			refreshScheduled = false;
+			void load();
+		}, 60);
+	}
+
+	function connectSse() {
+		if (destroyed || typeof EventSource === 'undefined') return;
+		const token = auth.token ?? '';
+		if (token === '') return;
+		closeSse();
+		const es = new EventSource(
+			`${SSE_BASE}/stream?role=host&id=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`
+		);
+		sse = es;
+		es.onopen = () => {
+			if (sse !== es) return;
+			sseConnected = true;
+			schedulePoll();
+		};
+		es.addEventListener('update', () => {
+			if (sse !== es) return;
+			requestRefresh();
+		});
+		es.onerror = () => {
+			if (sse !== es) return;
+			sseConnected = false;
+			if (es.readyState === EventSource.CLOSED) {
+				// Az SSE kiszolgáló nincs bekapcsolva vagy elutasította: marad a polling
+				es.close();
+				sse = null;
+			}
+			schedulePoll();
+		};
+	}
+
+	async function load() {
+		if (destroyed) return;
+		if (loadInFlight) {
+			loadQueued = true;
+			return;
+		}
+		loadInFlight = true;
+		try {
+			const data = await api<HostState>(`/sessions/show.php?id=${sessionId}`, { auth: true });
+			hs = data;
+			if (data.session.join_code !== lastCode && typeof window !== 'undefined') {
+				lastCode = data.session.join_code;
+				joinUrl = `${window.location.origin}/join?code=${data.session.join_code}`;
+				try {
+					qrDataUrl = await QRCode.toDataURL(joinUrl, { width: 220, margin: 1 });
+				} catch {
+					qrDataUrl = '';
+				}
+			}
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 401) {
+				auth.logout();
+				goto('/login');
+				return;
+			}
+			if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+				fatal = e.message;
+			} else if (!hs && e instanceof ApiError) {
+				actionError = e.message;
+			}
+		} finally {
+			loadInFlight = false;
+			if (loadQueued && !destroyed) {
+				loadQueued = false;
+				void load();
+			}
+		}
+	}
+
+	async function action(path: string, body: Record<string, unknown> = {}) {
+		actionError = '';
+		busy = true;
+		try {
+			await api(path, { method: 'POST', auth: true, body: { session_id: Number(sessionId), ...body } });
+			await load();
+		} catch (e) {
+			actionError = e instanceof ApiError ? e.message : 'A művelet nem sikerült.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(joinUrl);
+			copied = true;
+			setTimeout(() => (copied = false), 1800);
+		} catch {
+			copied = false;
+		}
+	}
+
+	const activeParticipants = $derived(
+		hs ? hs.participants.filter((p) => !p.is_kicked) : []
+	);
+
+	const kickedParticipants = $derived(
+		hs ? hs.participants.filter((p) => p.is_kicked) : []
+	);
+
+	const leaderboard = $derived<LeaderboardEntry[]>(
+		activeParticipants.slice(0, 10).map((p, i) => ({
+			participant_id: p.id,
+			rank: i + 1,
+			nickname: p.nickname,
+			avatar: p.avatar,
+			score: p.score
+		}))
+	);
+
+	const currentQuestion = $derived(
+		hs && hs.session.status === 'active'
+			? (hs.quiz.questions[hs.session.current_question_index] ?? null)
+			: null
+	);
+
+	function countFor(index: number): number {
+		if (!hs) return 0;
+		return hs.stats.option_counts[String(index)] ?? 0;
+	}
+
+	function percentFor(index: number): number {
+		if (!hs || hs.stats.answered === 0) return 0;
+		return Math.round((countFor(index) / hs.stats.answered) * 100);
+	}
+
+	function isCorrectOption(index: number): boolean {
+		if (!currentQuestion || currentQuestion.type === 'poll') return false;
+		return currentQuestion.correct_answers.some((c) => typeof c === 'number' && c === index);
+	}
+</script>
+
+<div class="min-h-screen bg-slate-900 text-white">
+	<header class="border-b border-white/10 bg-slate-950/60">
+		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+			<div class="flex min-w-0 items-center gap-3">
+				<a href="/dashboard" class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20" aria-label="Vissza">
+					<ArrowLeft size={18} />
+				</a>
+				<div class="min-w-0">
+					<h1 class="truncate text-lg font-bold">{hs?.quiz.title ?? 'Munkamenet'}</h1>
+					{#if hs}
+						<p class="text-xs text-slate-400">
+							{hs.session.mode === 'assigned' ? 'Kiadott munkamenet' : 'Élő játék'} ·
+							{hs.session.pace_type === 'instructor' ? 'Hoszt vezérelt' : 'Játékos tempójú'} ·
+							{hs.session.settings.game_style === 'test' ? 'Vizsga mód' : 'Klasszikus'}
+						</p>
+					{/if}
+				</div>
+			</div>
+			<div class="flex items-center gap-2">
+				{#if hs && hs.session.status !== 'finished'}
+					<button
+						type="button"
+						class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+						disabled={busy}
+						onclick={() => action('/sessions/end.php')}
+					>
+						<Square size={15} /> Játék lezárása
+					</button>
+				{/if}
+				{#if hs && hs.session.status === 'finished'}
+					<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700">
+						<BarChart3 size={15} /> Riport megnyitása
+					</a>
+				{/if}
+			</div>
+		</div>
+	</header>
+
+	<main class="mx-auto max-w-6xl px-4 py-8">
+		{#if fatal}
+			<div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
+				<p class="text-rose-200">{fatal}</p>
+				<a href="/dashboard" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900">
+					Vissza az irányítópultra
+				</a>
+			</div>
+		{:else if loading || !hs}
+			<div class="flex justify-center py-24 text-violet-400"><LoaderCircle class="animate-spin" size={36} /></div>
+		{:else}
+			{#if actionError}
+				<p class="mb-4 rounded-xl bg-rose-500/20 px-4 py-3 text-sm text-rose-200">{actionError}</p>
+			{/if}
+
+			<!-- VÁRAKOZÓ TEREM -->
+			{#if hs.session.status === 'waiting'}
+				<div class="grid gap-6 lg:grid-cols-5">
+					<div class="space-y-6 lg:col-span-3">
+						<div class="rounded-3xl bg-white p-8 text-center text-slate-900 shadow-xl">
+							<p class="text-sm font-semibold uppercase tracking-wide text-slate-400">Belépőkód</p>
+							<p class="mt-2 font-mono text-5xl font-extrabold tracking-[0.25em] text-violet-700 sm:text-6xl">
+								{hs.session.join_code}
+							</p>
+
+							<div class="mt-6 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+								{#if qrDataUrl}
+									<img src={qrDataUrl} alt="QR kód a csatlakozási linkkel" class="h-40 w-40 rounded-xl border border-slate-200" />
+								{/if}
+								<div class="w-full max-w-xs text-left">
+									<p class="label">Csatlakozási link</p>
+									<div class="flex gap-2">
+										<input class="input !text-xs" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} />
+										<button type="button" class="btn-secondary !px-3" onclick={copyLink} aria-label="Link másolása">
+											{#if copied}<Check size={16} class="text-emerald-600" />{:else}<Copy size={16} />{/if}
+										</button>
+									</div>
+									<p class="mt-2 text-xs text-slate-500">A játékosok a <b>/join</b> oldalon a kóddal lépnek be.</p>
+								</div>
+							</div>
+
+							<button
+								type="button"
+								class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+								disabled={busy || activeParticipants.length === 0}
+								onclick={() => action('/sessions/start.php')}
+							>
+								{#if busy}<LoaderCircle class="animate-spin" size={22} />{:else}<Play size={22} />{/if}
+								Játék indítása
+							</button>
+							{#if activeParticipants.length === 0}
+								<p class="mt-3 text-xs text-slate-400">Várj legalább egy csatlakozó játékosra.</p>
+							{/if}
+						</div>
+					</div>
+
+					<div class="lg:col-span-2">
+						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+							<h2 class="flex items-center gap-2 text-lg font-bold">
+								<Users size={20} /> Játékosok ({activeParticipants.length})
+							</h2>
+							{#if activeParticipants.length === 0}
+								<p class="mt-4 text-sm text-slate-400">Még senki nem csatlakozott. Oszd meg a kódot vagy a QR-t!</p>
+							{:else}
+								<ul class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+									{#each activeParticipants as p (p.id)}
+										<li class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5">
+											<span class="text-2xl">{avatarEmoji(p.avatar)}</span>
+											<span class="min-w-0 flex-1 truncate font-semibold">{p.nickname}</span>
+											<button
+												type="button"
+												class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/30 hover:text-rose-200"
+												disabled={busy}
+												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
+												title="Kirúgás"
+												aria-label={`${p.nickname} kirúgása`}
+											>
+												<UserX size={16} />
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							{#if kickedParticipants.length > 0}
+								<p class="mt-4 text-xs text-slate-500">Kirúgva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
+							{/if}
+						</div>
+					</div>
+				</div>
+
+			<!-- AKTÍV JÁTÉK -->
+			{:else if hs.session.status === 'active'}
+				{#if hs.session.mode === 'assigned'}
+					<div class="mb-6 rounded-3xl bg-white/5 p-5 ring-1 ring-white/10">
+						<div class="flex flex-wrap items-center justify-between gap-4">
+							<div class="min-w-0 flex-1">
+								<h2 class="text-base font-bold">Megosztható link a résztvevőknek</h2>
+								<p class="mt-1 text-xs text-slate-400">
+									A linket megnyitva a játékosok név és avatar megadása után kitölthetik a kvízt.
+									{#if hs.session.expires_at} Határidő: {new Date(hs.session.expires_at).toLocaleString('hu-HU')}.{/if}
+								</p>
+								<div class="mt-3 flex flex-wrap items-center gap-2">
+									<input class="input !text-xs sm:max-w-md" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Megosztható link" />
+									<button type="button" class="btn-secondary !px-3 !py-2 !text-xs" onclick={copyLink} aria-label="Link másolása">
+										{#if copied}<Check size={15} class="text-emerald-600" /> Másolva{:else}<Copy size={15} /> Link másolása{/if}
+									</button>
+								</div>
+							</div>
+							{#if qrDataUrl}
+								<img src={qrDataUrl} alt="QR kód a megosztható linkkel" class="h-28 w-28 rounded-xl bg-white p-1.5" />
+							{/if}
+						</div>
+					</div>
+				{/if}
+				<div class="grid gap-6 lg:grid-cols-3">
+					<div class="space-y-5 lg:col-span-2">
+						{#if currentQuestion}
+							<div class="rounded-3xl bg-white p-6 text-slate-900 shadow-xl sm:p-8">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<span class="flex flex-wrap items-center gap-2">
+										<span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
+											Kérdés {(hs.session.current_question_index ?? 0) + 1} / {hs.quiz.questions.length}
+										</span>
+										{#if hs.session.revealed_at}
+											<span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">Helyes válasz felfedve</span>
+										{:else if hs.session.paused_at}
+											<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">Szüneteltetve</span>
+										{/if}
+									</span>
+									{#if currentQuestion.type !== 'slide'}
+										<span class="flex items-center gap-3 text-xs text-slate-500">
+											<span class="flex items-center gap-1"><Clock size={13} /> {currentQuestion.time_limit} mp</span>
+											<span class="flex items-center gap-1"><Users size={13} /> {hs.stats.answered} / {hs.stats.total} válaszolt</span>
+										</span>
+									{/if}
+								</div>
+
+								<h2 class="mt-4 text-2xl font-extrabold leading-snug sm:text-3xl">{currentQuestion.question_text}</h2>
+								{#if currentQuestion.media_url}
+									<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+								{/if}
+
+								{#if isOptionType(currentQuestion.type)}
+									<div class="mt-6 space-y-3">
+										{#each currentQuestion.options as option, i}
+											<div class="rounded-2xl border-2 p-4 {isCorrectOption(i) ? 'border-emerald-400 bg-emerald-50' : currentQuestion.type !== 'poll' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'}">
+												<div class="flex items-center justify-between gap-3">
+													<div class="flex min-w-0 items-center gap-3">
+														<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold {['bg-rose-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500'][i % 6]} text-white">
+															{i + 1}
+														</span>
+														<span class="font-semibold text-slate-800">{option}</span>
+														{#if isCorrectOption(i)}<Check size={18} class="shrink-0 text-emerald-600" />{/if}
+													</div>
+													<span class="shrink-0 text-sm font-bold text-slate-600">{currentQuestion.type === 'poll' ? `${countFor(i)} szavazat` : `${countFor(i)} db`}</span>
+												</div>
+												<div class="mt-2 h-2 overflow-hidden rounded-full bg-white">
+													<div class="h-full rounded-full bg-violet-500 transition-all duration-500" style="width: {percentFor(i)}%"></div>
+												</div>
+											</div>
+										{/each}
+									</div>
+								{:else if currentQuestion.type === 'fill_in_the_blank'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Elfogadott helyes válaszok</p>
+										<p class="mt-1 text-lg font-bold text-emerald-800">{currentQuestion.correct_answers.map(String).join(' / ')}</p>
+									</div>
+								{:else if currentQuestion.type === 'reorder'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes sorrend</p>
+										<ol class="mt-2 list-decimal space-y-1 pl-5 text-lg font-bold text-emerald-800">
+											{#each currentQuestion.options as item}<li>{item}</li>{/each}
+										</ol>
+									</div>
+								{:else if currentQuestion.type === 'match'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes párosítások</p>
+										<ul class="mt-2 space-y-1 text-emerald-800">
+											{#each (Array.isArray(currentQuestion.metadata?.pairs) ? currentQuestion.metadata.pairs : []) as pair}
+												<li class="font-semibold">{pair.left} → {pair.right}</li>
+											{/each}
+										</ul>
+									</div>
+								{:else if currentQuestion.type === 'drag_and_drop'}
+									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Megoldás</p>
+										<p class="mt-1 text-lg font-bold text-emerald-800">{String(currentQuestion.metadata?.template ?? '')}</p>
+										<ol class="mt-2 list-decimal space-y-1 pl-5 text-emerald-800">
+											{#each (Array.isArray(currentQuestion.metadata?.blanks) ? currentQuestion.metadata.blanks : []) as b}
+												<li class="font-semibold">{Array.isArray(b) ? b.join(' / ') : b}</li>
+											{/each}
+										</ol>
+									</div>
+								{:else if currentQuestion.type === 'hotspot'}
+									<div class="relative mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Hotspot kép" class="block w-full" />
+										{#if currentQuestion.metadata?.target_zone}
+											{@const z = currentQuestion.metadata.target_zone}
+											<span
+												class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-emerald-500 bg-emerald-500/25"
+												style="left: {z.x}%; top: {z.y}%; width: {z.radius * 2}%; aspect-ratio: 1;"
+											></span>
+										{/if}
+									</div>
+								{:else if currentQuestion.type === 'slide'}
+									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4">
+										<p class="text-xs font-bold uppercase tracking-wide text-violet-700">Információs dia</p>
+										<p class="mt-1 whitespace-pre-line text-slate-700">{currentQuestion.explanation ?? ''}</p>
+									</div>
+								{:else}
+									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-slate-700">
+										<p class="font-bold text-violet-700">
+											{currentQuestion.type === 'open_ended' ? 'Nyitott kérdés' : currentQuestion.type === 'draw' ? 'Rajzolós válasz' : currentQuestion.type === 'audio_response' ? 'Hangválasz' : 'Videóválasz'}
+										</p>
+										<p class="mt-1">Automatikus pontozás nincs. A válaszok a riportban pontozhatók kézzel.</p>
+									</div>
+								{/if}
+
+								{#if currentQuestion.type === 'poll'}
+									<p class="mt-4 text-xs text-slate-500">Szavazás: nincs helyes válasz, a pontszám 0.</p>
+								{/if}
+							</div>
+
+							<div class="flex flex-wrap items-center gap-3">
+								{#if hs.session.mode === 'live' && !hs.session.revealed_at}
+									{#if hs.session.paused_at}
+										<button
+											type="button"
+											class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-bold text-slate-900 shadow-lg transition hover:bg-amber-400 disabled:opacity-50"
+											disabled={busy}
+											onclick={() => action('/sessions/resume.php')}
+										>
+											{#if busy}<LoaderCircle class="animate-spin" size={18} />{:else}<Play size={18} />{/if}
+											Folytatás
+										</button>
+									{:else}
+										<button
+											type="button"
+											class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-white/20 disabled:opacity-50"
+											disabled={busy}
+											onclick={() => action('/sessions/pause.php')}
+										>
+											{#if busy}<LoaderCircle class="animate-spin" size={18} />{:else}<Pause size={18} />{/if}
+											Szüneteltetés
+										</button>
+									{/if}
+								{/if}
+								{#if hs.session.mode === 'live' && hs.session.pace_type === 'instructor' && isRevealableType(currentQuestion.type)}
+									<button
+										type="button"
+										class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:opacity-50"
+										disabled={busy || !!hs.session.revealed_at}
+										onclick={() => action('/sessions/reveal.php')}
+									>
+										{#if busy}<LoaderCircle class="animate-spin" size={18} />{:else}<Eye size={18} />{/if}
+										{hs.session.revealed_at ? 'Helyes válasz felfedve' : 'Helyes válasz felfedése'}
+									</button>
+								{/if}
+								{#if hs.session.pace_type === 'instructor'}
+									<button
+										type="button"
+										class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-violet-700 disabled:opacity-50"
+										disabled={busy}
+										onclick={() => action('/sessions/next-question.php')}
+									>
+										{#if busy}<LoaderCircle class="animate-spin" size={18} />{:else}<SkipForward size={18} />{/if}
+										{hs.session.current_question_index + 1 >= hs.quiz.questions.length ? 'Befejezés' : currentQuestion.type === 'slide' ? 'Tovább' : 'Kérdés átugrása'}
+									</button>
+								{/if}
+							</div>
+							<p class="text-sm text-slate-400">
+								{#if currentQuestion.type === 'slide'}
+									Ez egy információs dia. A játékosok nem válaszolnak rá, lépj tovább a következő kérdésre.
+								{:else if hs.session.revealed_at}
+									A helyes válasz látható a játékosoknak. Lépj tovább a következő kérdésre.
+								{:else if hs.session.paused_at}
+									Az időzítő áll. A játékosok most nem válaszolhatnak.
+								{:else if hs.session.pace_type === 'instructor'}
+									A játékosok most a kérdésre válaszolnak. Továbblépésnél mindenki a következő kérdést látja.
+								{:else}
+									A játékosok a saját tempójukban haladnak. A játékot a „Játék lezárása” gombbal fejezheted be.
+								{/if}
+							</p>
+						{:else}
+							<div class="rounded-3xl bg-white/5 p-10 text-center ring-1 ring-white/10">
+								<p class="text-lg font-semibold">Minden kérdés elhangzott.</p>
+								<p class="mt-1 text-sm text-slate-400">Zárd le a játékot a jobb felső gombbal, vagy lépj tovább.</p>
+							</div>
+						{/if}
+					</div>
+
+					<div class="space-y-5">
+						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+							<Leaderboard entries={leaderboard} title="Élő ranglista" />
+						</div>
+						<div class="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+							<h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Játékosok ({activeParticipants.length})</h3>
+							{#if activeParticipants.length === 0}
+								<p class="text-sm text-slate-400">Még nincs játékos.</p>
+							{:else}
+								<ul class="space-y-2">
+									{#each activeParticipants as p (p.id)}
+										<li class="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
+											<span class="text-lg">{avatarEmoji(p.avatar)}</span>
+											<span class="min-w-0 flex-1 truncate font-medium">{p.nickname}</span>
+											<span class="tabular-nums font-bold text-violet-300">{p.score}</span>
+											{#if hs.session.pace_type !== 'instructor'}
+												<span class="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
+													{Math.min(p.current_question_index, hs.quiz.questions.length)}/{hs.quiz.questions.length}
+												</span>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					</div>
+				</div>
+
+			<!-- BEFEJEZETT -->
+			{:else}
+				<div class="rounded-3xl bg-white/5 p-8 text-center ring-1 ring-white/10">
+					<Trophy class="mx-auto text-amber-400" size={48} />
+					<h2 class="mt-3 text-3xl font-extrabold">Vége a játéknak!</h2>
+					<p class="mt-1 text-slate-400">Íme a legjobb {Math.min(3, activeParticipants.length)} játékos:</p>
+
+					{#if activeParticipants.length > 0}
+						<div class="mt-6 grid gap-3 sm:grid-cols-3">
+							{#each activeParticipants.slice(0, 3) as p, i}
+								<div class="rounded-2xl bg-white/10 p-5">
+									<p class="text-3xl">{['🥇', '🥈', '🥉'][i]}</p>
+									<p class="mt-2 text-3xl">{avatarEmoji(p.avatar)}</p>
+									<p class="mt-1 truncate font-bold">{p.nickname}</p>
+									<p class="text-violet-300 font-semibold">{p.score} pont</p>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="mt-6 text-slate-400">Nem indult játék.</p>
+					{/if}
+
+					<div class="mt-8 flex flex-wrap justify-center gap-3">
+						<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 font-semibold text-white transition hover:bg-violet-700">
+							<BarChart3 size={18} /> Részletes riport
+						</a>
+						<a href="/dashboard" class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-6 py-3 font-semibold text-white transition hover:bg-white/20">
+							Vissza az irányítópultra
+						</a>
+					</div>
+				</div>
+			{/if}
+		{/if}
+	</main>
+</div>

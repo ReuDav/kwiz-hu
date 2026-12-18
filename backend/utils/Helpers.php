@@ -1,0 +1,96 @@
+<?php
+declare(strict_types=1);
+
+if (!defined('WAYGROUND')) {
+    http_response_code(403);
+    exit;
+}
+
+/** Elérhető avatar kulcsok (a frontend emojit rendel hozzájuk). */
+const AVATARS = ['fox', 'owl', 'panda', 'tiger', 'frog', 'cat', 'dog', 'lion', 'unicorn', 'robot', 'rocket', 'alien'];
+
+/** UUID v4 generálás. */
+function uuid_v4(): string
+{
+    $data = random_bytes(16);
+    $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
+    $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+}
+
+/** Aktuális UTC idő DATETIME formátumban. */
+function now_utc(): string
+{
+    return gmdate('Y-m-d H:i:s');
+}
+
+/** Aktuális UTC idő milliszekundum pontossággal (DATETIME(3)). */
+function now_utc_ms(): string
+{
+    $t = microtime(true);
+    $sec = (int) floor($t);
+    $ms = (int) floor(($t - $sec) * 1000);
+    return gmdate('Y-m-d H:i:s', $sec) . sprintf('.%03d', $ms);
+}
+
+/** UTC DATETIME(3) -> milliszekundum (float, epoch). */
+function utc_to_ms(string $datetime): float
+{
+    $datetime = trim($datetime);
+    $parts = explode('.', $datetime, 2);
+    $base = (float) strtotime($parts[0] . ' UTC') * 1000.0;
+    $frac = 0.0;
+    if (isset($parts[1]) && $parts[1] !== '') {
+        $frac = (float) ('0.' . substr(preg_replace('/\D/', '', $parts[1]) ?? '', 0, 3)) * 1000.0;
+    }
+    return $base + $frac;
+}
+
+/** UTC DATETIME -> ISO 8601 (Z) a kliensnek. */
+function iso_utc(?string $datetime): ?string
+{
+    if ($datetime === null || $datetime === '') {
+        return null;
+    }
+    $ts = strtotime(substr(trim($datetime), 0, 19) . ' UTC');
+    if ($ts === false) {
+        return null;
+    }
+    $fraction = '';
+    if (preg_match('/\.(\d{1,3})/', $datetime, $m)) {
+        $fraction = '.' . str_pad($m[1], 3, '0');
+    }
+    return gmdate('Y-m-d\TH:i:s', $ts) . $fraction . 'Z';
+}
+
+/** Szöveg tisztítása (UTF-8, vezérlőkarakterek nélkül, levágva). */
+function clean_text(string $value, int $maxLength = 255): string
+{
+    $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $value) ?? '';
+    $value = trim($value);
+    if (mb_strlen($value) > $maxLength) {
+        $value = mb_substr($value, 0, $maxLength);
+    }
+    return $value;
+}
+
+/** A kliens IP-címe a rate limithez. */
+function client_ip(): string
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    return is_string($ip) && $ip !== '' ? $ip : 'unknown';
+}
+
+/** Egyedi 6 jegyű belépőkód generálása. */
+function generate_join_code(PDO $db): string
+{
+    $stmt = $db->prepare('SELECT 1 FROM sessions WHERE join_code = ? LIMIT 1');
+    for ($i = 0; $i < 30; $i++) {
+        $code = (string) random_int(100000, 999999);
+        $stmt->execute([$code]);
+        if ($stmt->fetchColumn() === false) {
+            return $code;
+        }
+    }
+    throw new RuntimeException('Nem sikerült egyedi belépőkódot generálni.');
+}
