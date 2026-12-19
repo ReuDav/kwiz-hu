@@ -7,6 +7,8 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Az SSE végpont (a kliens /stream címre kapcsolódik)
+  RewriteRule ^stream$ api/stream.php [L,QSA]
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 </IfModule>
