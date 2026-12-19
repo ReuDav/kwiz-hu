@@ -20,6 +20,7 @@
 		ArrowLeft,
 		BarChart3,
 		UserX,
+		MonitorOff,
 		Trophy,
 		Clock,
 		Pause,
@@ -344,16 +345,28 @@
 										<li class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5">
 											<span class="text-2xl">{avatarEmoji(p.avatar)}</span>
 											<span class="min-w-0 flex-1 truncate font-semibold">{p.nickname}</span>
-											<button
-												type="button"
-												class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
-												disabled={busy}
-												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
-												title="Kitiltás a játékból"
-												aria-label={`${p.nickname} kitiltása`}
-											>
-												<UserX size={14} /> Kitiltás
-											</button>
+											<span class="flex shrink-0 items-center gap-1.5">
+												<button
+													type="button"
+													class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
+													disabled={busy}
+													onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
+													title="Kitiltás név szerint"
+													aria-label={`${p.nickname} kitiltása`}
+												>
+													<UserX size={14} /> Kitiltás
+												</button>
+												<button
+													type="button"
+													class="flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50"
+													disabled={busy}
+													onclick={() => action('/sessions/kick.php', { participant_id: p.id, ban_device: true })}
+													title="Eszköz tiltása ebből a játékból"
+													aria-label={`${p.nickname} eszközének tiltása`}
+												>
+													<MonitorOff size={14} /> Eszköz tiltása
+												</button>
+											</span>
 										</li>
 									{/each}
 								</ul>
@@ -657,10 +670,20 @@
 												class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
 												disabled={busy}
 												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
-												title="Kitiltás a játékból"
+												title="Kitiltás név szerint"
 												aria-label={`${p.nickname} kitiltása`}
 											>
 												<UserX size={15} />
+											</button>
+											<button
+												type="button"
+												class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-300 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50"
+												disabled={busy}
+												onclick={() => action('/sessions/kick.php', { participant_id: p.id, ban_device: true })}
+												title="Eszköz tiltása ebből a játékból"
+												aria-label={`${p.nickname} eszközének tiltása`}
+											>
+												<MonitorOff size={15} />
 											</button>
 										</li>
 									{/each}

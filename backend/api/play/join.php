@@ -10,6 +10,7 @@ $body = Request::body();
 $joinCode = preg_replace('/\D/', '', (string) ($body['join_code'] ?? '')) ?? '';
 $nickname = clean_text((string) ($body['nickname'] ?? ''), 40);
 $avatar = strtolower(trim((string) ($body['avatar'] ?? 'fox')));
+$deviceId = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($body['device_id'] ?? '')) ?? '', 0, 64);
 
 if (strlen($joinCode) !== 5) {
     Response::error('Adj meg egy 5 jegyű belépőkódot.', 422);
@@ -69,6 +70,14 @@ if ($banName->fetchColumn() !== false) {
     RateLimiter::fail('join_ip', $ip, 20, 300, 300);
     Response::error('Ezt a becenevet a hoszt kitiltotta ebből a játékból. Válassz másikat!', 403);
 }
+if ($deviceId !== '') {
+    $banDevice = $db->prepare("SELECT id FROM participants WHERE session_id = ? AND device_banned = 1 AND device_id = ? AND device_id <> '' LIMIT 1");
+    $banDevice->execute([$sessionId, $deviceId]);
+    if ($banDevice->fetchColumn() !== false) {
+        RateLimiter::fail('join_ip', $ip, 20, 300, 300);
+        Response::error('Erről az eszközről kitiltottak ebből a játékból.', 403);
+    }
+}
 
 // Ugyanaz a becenév nem lehet kétszer ugyanabban a játékban
 $dup = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND is_kicked = 0 AND LOWER(nickname) = LOWER(?) LIMIT 1');
@@ -82,10 +91,10 @@ $now = now_utc();
 $token = uuid_v4();
 
 $stmt = $db->prepare(
-    'INSERT INTO participants (session_id, participant_token, nickname, avatar, score, streak, current_question_index, powerups_json, is_kicked, last_seen_at, created_at)
-     VALUES (?, ?, ?, ?, 0, 0, 0, ?, 0, ?, ?)'
+    'INSERT INTO participants (session_id, participant_token, nickname, avatar, score, streak, current_question_index, powerups_json, is_kicked, device_id, last_seen_at, created_at)
+     VALUES (?, ?, ?, ?, 0, 0, 0, ?, 0, ?, ?, ?)'
 );
-$stmt->execute([$sessionId, $token, $nickname, $avatar, json_encode([]), $now, $now]);
+$stmt->execute([$sessionId, $token, $nickname, $avatar, json_encode([]), $deviceId !== '' ? $deviceId : null, $now, $now]);
 $participantId = (int) $db->lastInsertId();
 
 Response::ok([

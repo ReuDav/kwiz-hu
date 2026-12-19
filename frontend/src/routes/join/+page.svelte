@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '$lib/api';
 	import { AVATARS } from '$lib/avatars';
-	import { saveParticipantToken } from '$lib/participant';
+	import { saveParticipantToken, getDeviceId } from '$lib/participant';
 	import type { Session } from '$lib/types';
 	import { LoaderCircle, ArrowRight, Sparkles } from 'lucide-svelte';
 	import CodeInput from '$components/CodeInput.svelte';
@@ -40,7 +40,7 @@
 		try {
 			const data = await api<{ participant_token: string; session: Session }>('/play/join.php', {
 				method: 'POST',
-				body: { join_code: code, nickname: nickname.trim(), avatar }
+				body: { join_code: code, nickname: nickname.trim(), avatar, device_id: getDeviceId() }
 			});
 			saveParticipantToken(data.session.id, data.participant_token);
 			localStorage.setItem('wg_nickname', nickname.trim());

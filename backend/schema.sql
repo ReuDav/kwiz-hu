@@ -128,11 +128,14 @@ CREATE TABLE `participants` (
   `powerups_json` JSON NULL,
   `powerup_use_json` JSON NULL,
   `is_kicked` TINYINT(1) NOT NULL DEFAULT 0,
+  `device_id` VARCHAR(64) NULL DEFAULT NULL,
+  `device_banned` TINYINT(1) NOT NULL DEFAULT 0,
   `last_seen_at` DATETIME NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_participants_token` (`participant_token`),
   KEY `idx_participants_session` (`session_id`),
+  KEY `idx_participants_session_device` (`session_id`, `device_id`, `device_banned`),
   CONSTRAINT `fk_participants_session` FOREIGN KEY (`session_id`) REFERENCES `sessions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
