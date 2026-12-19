@@ -62,7 +62,7 @@ $answered = 0;
 $optionCounts = [];
 
 if ($currentQuestion !== null) {
-    $stmt = $db->prepare('SELECT selected_answer_json FROM responses WHERE session_id = ? AND question_id = ?');
+    $stmt = $db->prepare('SELECT r.selected_answer_json FROM responses r JOIN participants p ON p.id = r.participant_id WHERE r.session_id = ? AND r.question_id = ? AND p.session_id = r.session_id AND p.is_kicked = 0');
     $stmt->execute([$id, $currentQuestion['id']]);
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $json) {
         $answer = json_decode((string) $json, true);
