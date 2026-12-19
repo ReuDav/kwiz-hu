@@ -24,4 +24,5 @@ if ($stmt->rowCount() === 0) {
     Response::error('A résztvevő nem található.', 404);
 }
 
-Response::ok(['kicked' => true, 'participant_id' => $participantId]);
+// A kitiltott játékos a játék végéig nem léphet vissza ugyanazzal a névvel.
+Response::ok(['kicked' => true, 'banned' => true, 'participant_id' => $participantId]);

@@ -54,6 +54,22 @@ if ($session['status'] === 'finished') {
     Response::error('Ez a játék már véget ért.', 403);
 }
 
+// A hoszt által kitiltott játékos nem léphet vissza ugyanazzal a névvel vagy tokennel
+$token = trim((string) ($body['participant_token'] ?? ''));
+if ($token !== '') {
+    $banTok = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND participant_token = ? AND is_kicked = 1 LIMIT 1');
+    $banTok->execute([$sessionId, $token]);
+    if ($banTok->fetchColumn() !== false) {
+        Response::error('A hoszt kitiltott ebből a játékból.', 403);
+    }
+}
+$banName = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND is_kicked = 1 AND LOWER(nickname) = LOWER(?) LIMIT 1');
+$banName->execute([$sessionId, $nickname]);
+if ($banName->fetchColumn() !== false) {
+    RateLimiter::fail('join_ip', $ip, 20, 300, 300);
+    Response::error('Ezt a becenevet a hoszt kitiltotta ebből a játékból. Válassz másikat!', 403);
+}
+
 // Ugyanaz a becenév nem lehet kétszer ugyanabban a játékban
 $dup = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND is_kicked = 0 AND LOWER(nickname) = LOWER(?) LIMIT 1');
 $dup->execute([$sessionId, $nickname]);

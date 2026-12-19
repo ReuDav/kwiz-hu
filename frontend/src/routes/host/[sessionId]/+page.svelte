@@ -346,20 +346,20 @@
 											<span class="min-w-0 flex-1 truncate font-semibold">{p.nickname}</span>
 											<button
 												type="button"
-												class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/30 hover:text-rose-200"
+												class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
 												disabled={busy}
 												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
-												title="Kirúgás"
-												aria-label={`${p.nickname} kirúgása`}
+												title="Kitiltás a játékból"
+												aria-label={`${p.nickname} kitiltása`}
 											>
-												<UserX size={16} />
+												<UserX size={14} /> Kitiltás
 											</button>
 										</li>
 									{/each}
 								</ul>
 							{/if}
 							{#if kickedParticipants.length > 0}
-								<p class="mt-4 text-xs text-slate-500">Kirúgva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
+								<p class="mt-4 text-xs text-slate-500">Kitiltva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
 							{/if}
 						</div>
 					</div>
@@ -652,9 +652,22 @@
 													{Math.min(p.current_question_index, hs.quiz.questions.length)}/{hs.quiz.questions.length}
 												</span>
 											{/if}
+											<button
+												type="button"
+												class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
+												disabled={busy}
+												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
+												title="Kitiltás a játékból"
+												aria-label={`${p.nickname} kitiltása`}
+											>
+												<UserX size={15} />
+											</button>
 										</li>
 									{/each}
 								</ul>
+							{/if}
+							{#if kickedParticipants.length > 0}
+								<p class="mt-3 text-xs text-slate-500">Kitiltva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
 							{/if}
 						</div>
 					</div>
