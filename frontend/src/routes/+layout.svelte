@@ -37,7 +37,7 @@
 			<span class="blob blob-4"></span>
 		</div>
 
-		<header class="sticky top-0 z-40 border-b border-white/60 bg-white/85">
+		<header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white">
 			<div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-4">
 				<a href="/" class="group flex shrink-0 items-center gap-2 sm:gap-2.5" aria-label="kwiz.hu – főoldal">
 					<span class="hidden h-9 w-9 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 transition duration-200 group-hover:rotate-0 min-[360px]:flex">
@@ -49,7 +49,7 @@
 				<nav class="flex min-w-0 items-center gap-0.5 sm:gap-1">
 					<a href="/join" class="btn-ghost !px-2 sm:!px-3" aria-label="Csatlakozás">
 						<DoorOpen size={16} />
-						<span class="hidden sm:inline">Csatlakozás</span>
+						<span class="hidden lg:inline">Csatlakozás</span>
 					</a>
 
 					{#if auth.token}
@@ -59,7 +59,7 @@
 							aria-label="Irányítópult"
 						>
 							<LayoutDashboard size={16} />
-							<span class="hidden sm:inline">Irányítópult</span>
+							<span class="hidden lg:inline">Irányítópult</span>
 						</a>
 						<a
 							href="/dashboard/library"
@@ -67,7 +67,7 @@
 							aria-label="Könyvtár"
 						>
 							<BookOpen size={16} />
-							<span class="hidden sm:inline">Könyvtár</span>
+							<span class="hidden lg:inline">Könyvtár</span>
 						</a>
 						<a
 							href="/dashboard/settings"
@@ -75,7 +75,7 @@
 							aria-label="Beállítások"
 						>
 							<Settings size={16} />
-							<span class="hidden sm:inline">Beállítások</span>
+							<span class="hidden lg:inline">Beállítások</span>
 						</a>
 						<span
 							class="mx-1 hidden h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-xs font-bold text-white shadow-sm md:inline-flex"
@@ -85,12 +85,12 @@
 						</span>
 						<button type="button" class="btn-ghost !px-2 sm:!px-3" onclick={logout} aria-label="Kilépés">
 							<LogOut size={16} />
-							<span class="hidden sm:inline">Kilépés</span>
+							<span class="hidden lg:inline">Kilépés</span>
 						</button>
 					{:else}
 						<a href="/login" class="btn-ghost !px-2 sm:!px-3" aria-label="Belépés">
 							<LogIn size={16} />
-							<span class="hidden sm:inline">Belépés</span>
+							<span class="hidden lg:inline">Belépés</span>
 						</a>
 						<a href="/register" class="btn-primary !px-3 !py-2 !text-xs sm:!px-4 sm:!py-2.5 sm:!text-sm">Regisztráció</a>
 					{/if}

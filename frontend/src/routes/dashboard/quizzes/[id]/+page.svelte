@@ -29,6 +29,13 @@
 	let showImport = $state(false);
 	let addMenuOpen = $state(false);
 	let addMenuUp = $state(false);
+	let addMenuWrap = $state<HTMLDivElement | null>(null);
+
+	function closeAddMenuOnOutside(event: MouseEvent) {
+		if (addMenuOpen && addMenuWrap && !addMenuWrap.contains(event.target as Node)) {
+			addMenuOpen = false;
+		}
+	}
 
 	function toggleAddMenu(event: MouseEvent) {
 		if (addMenuOpen) {
@@ -181,6 +188,8 @@
 	const typeMenu = Object.entries(QUESTION_TYPE_LABELS) as [QuestionType, string][];
 </script>
 
+<svelte:window onclick={closeAddMenuOnOutside} onkeydown={(e) => e.key === 'Escape' && (addMenuOpen = false)} />
+
 <div class="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<a href="/dashboard" class="btn-ghost !px-2">
@@ -257,7 +266,7 @@
 			{/each}
 		</div>
 
-		<div class="relative mt-4">
+		<div class="relative mt-4" bind:this={addMenuWrap}>
 			<button type="button" class="btn-secondary w-full !border-dashed !py-4" onclick={toggleAddMenu}>
 				<Plus size={18} /> Új kérdés hozzáadása
 			</button>
