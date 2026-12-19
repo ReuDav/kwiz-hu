@@ -373,13 +373,15 @@
 								</ul>
 							{/if}
 							{#if kickedParticipants.length > 0}
-								<div class="mt-4 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-									<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kitiltva</p>
+								<div class="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3">
+									<p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-rose-200">
+										<UserX size={14} /> Kitiltott játékosok ({kickedParticipants.length})
+									</p>
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
-											<li class="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs text-slate-200">
-												<span aria-hidden="true">{avatarEmoji(p.avatar)}</span>
-												<span class="font-medium">{p.nickname}</span>
+											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
+												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
+												<span class="font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 												<button
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
@@ -711,13 +713,15 @@
 								</ul>
 							{/if}
 							{#if kickedParticipants.length > 0}
-								<div class="mt-3 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-									<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kitiltva</p>
+								<div class="mt-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3">
+									<p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-rose-200">
+										<UserX size={14} /> Kitiltott játékosok ({kickedParticipants.length})
+									</p>
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
-											<li class="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs text-slate-200">
-												<span aria-hidden="true">{avatarEmoji(p.avatar)}</span>
-												<span class="font-medium">{p.nickname}</span>
+											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
+												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
+												<span class="font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 												<button
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
