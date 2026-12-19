@@ -496,7 +496,7 @@
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
 														<span class="mt-0.5 block text-[10px] text-rose-200/90">
-															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at} · {/if}{p.kick_reason}{/if}
+															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at}{' · '}{/if}{p.kick_reason}{/if}
 														</span>
 													{/if}
 												</span>
@@ -850,7 +850,7 @@
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
 														<span class="mt-0.5 block text-[10px] text-rose-200/90">
-															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at} · {/if}{p.kick_reason}{/if}
+															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at}{' · '}{/if}{p.kick_reason}{/if}
 														</span>
 													{/if}
 												</span>
