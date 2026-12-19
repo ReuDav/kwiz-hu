@@ -26,7 +26,7 @@ if (!is_array($participant)) {
 }
 
 // A név szerinti és az eszköz szerinti kitiltás is feloldódik, csak ebben a játékban.
-$db->prepare('UPDATE participants SET is_kicked = 0, device_banned = 0 WHERE id = ? AND session_id = ?')
+$db->prepare('UPDATE participants SET is_kicked = 0, device_banned = 0, kicked_at = NULL, kick_reason = NULL WHERE id = ? AND session_id = ?')
     ->execute([$participantId, $sessionId]);
 
 Response::ok(['unbanned' => true, 'participant_id' => $participantId]);

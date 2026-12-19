@@ -50,6 +50,8 @@ foreach ($stmt->fetchAll() as $row) {
         'current_question_index' => (int) $row['current_question_index'],
         'powerups' => is_array($powerups) ? array_values($powerups) : [],
         'is_kicked' => $isKicked,
+        'kicked_at' => $isKicked ? iso_utc($row['kicked_at'] !== null ? (string) $row['kicked_at'] : null) : null,
+        'kick_reason' => $isKicked && $row['kick_reason'] !== null && $row['kick_reason'] !== '' ? (string) $row['kick_reason'] : null,
         'last_seen_at' => iso_utc($row['last_seen_at'] !== null ? (string) $row['last_seen_at'] : null),
     ];
 }

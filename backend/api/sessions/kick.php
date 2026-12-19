@@ -10,6 +10,10 @@ $body = Request::body();
 $sessionId = (int) ($body['session_id'] ?? 0);
 $participantId = (int) ($body['participant_id'] ?? 0);
 $banDevice = !empty($body['ban_device']);
+$reason = clean_text((string) ($body['reason'] ?? ''), 120);
+if (mb_strlen($reason) > 100) {
+    $reason = mb_substr($reason, 0, 100);
+}
 
 $session = Quiz::findSession($db, $sessionId);
 if ($session === null) {
@@ -33,8 +37,13 @@ if ($banDevice) {
     }
 }
 
-$stmt = $db->prepare('UPDATE participants SET is_kicked = 1' . ($banDevice ? ', device_banned = 1' : '') . ' WHERE id = ? AND session_id = ?');
-$stmt->execute([$participantId, $sessionId]);
+// A kitiltás időpontja és oka csak az első kitiltáskor kerül be; ismételt kitiltás nem írja felül.
+$stmt = $db->prepare(
+    'UPDATE participants SET is_kicked = 1, kicked_at = COALESCE(kicked_at, ?), kick_reason = COALESCE(kick_reason, ?)'
+    . ($banDevice ? ', device_banned = 1' : '')
+    . ' WHERE id = ? AND session_id = ?'
+);
+$stmt->execute([now_utc(), $reason !== '' ? $reason : null, $participantId, $sessionId]);
 
 if ($banDevice) {
     // Az eszköz csak ebből a játékból tiltódik ki: más munkamenetben a résztvevő sorai nem érintettek.

@@ -199,6 +199,8 @@ export interface HostParticipant {
 	current_question_index: number;
 	powerups: string[];
 	is_kicked: boolean;
+	kicked_at: string | null;
+	kick_reason: string | null;
 	last_seen_at: string | null;
 }
 

@@ -36,6 +36,7 @@
 	let actionError = $state('');
 	let busy = $state(false);
 	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
+	let kickReason = $state('');
 	let nowTs = $state(Date.now());
 	let nowTimer: ReturnType<typeof setInterval> | undefined;
 	const INACTIVE_MS = 15000;
@@ -192,18 +193,33 @@
 
 	function askKick(p: HostParticipant, device: boolean) {
 		actionError = '';
+		kickReason = '';
 		confirmKick = { id: p.id, nickname: p.nickname, device };
 	}
 
 	function cancelKick() {
 		confirmKick = null;
+		kickReason = '';
+	}
+
+	function kickTime(iso: string | null): string {
+		if (!iso) return '';
+		const d = new Date(iso);
+		if (!Number.isFinite(d.getTime())) return '';
+		return d.toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' });
 	}
 
 	async function doKick() {
 		if (!confirmKick) return;
 		const target = confirmKick;
+		const reason = kickReason.trim().slice(0, 100);
 		confirmKick = null;
-		await action('/sessions/kick.php', target.device ? { participant_id: target.id, ban_device: true } : { participant_id: target.id });
+		kickReason = '';
+		await action('/sessions/kick.php', {
+			participant_id: target.id,
+			...(target.device ? { ban_device: true } : {}),
+			...(reason !== '' ? { reason } : {})
+		});
 	}
 
 	async function copyLink() {
@@ -297,6 +313,16 @@
 						A játékos kikerül a játékból. A nevét később a kitiltottak között feloldhatod.
 					{/if}
 				</p>
+				<label class="mt-4 block">
+					<span class="text-xs font-semibold text-slate-300">Ok (nem kötelező)</span>
+					<input
+						class="input mt-1 w-full"
+						type="text"
+						maxlength="100"
+						placeholder="pl. zavarás, csalás"
+						bind:value={kickReason}
+					/>
+				</label>
 				<div class="mt-5 flex justify-end gap-2">
 					<button
 						type="button"
@@ -466,7 +492,14 @@
 										{#each kickedParticipants as p (p.id)}
 											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
 												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
-												<span class="font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
+												<span class="min-w-0">
+													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
+													{#if p.kicked_at || p.kick_reason}
+														<span class="mt-0.5 block text-[10px] text-rose-200/90">
+															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at} · {/if}{p.kick_reason}{/if}
+														</span>
+													{/if}
+												</span>
 												<button
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
@@ -813,7 +846,14 @@
 										{#each kickedParticipants as p (p.id)}
 											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
 												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
-												<span class="font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
+												<span class="min-w-0">
+													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
+													{#if p.kicked_at || p.kick_reason}
+														<span class="mt-0.5 block text-[10px] text-rose-200/90">
+															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at} · {/if}{p.kick_reason}{/if}
+														</span>
+													{/if}
+												</span>
 												<button
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"

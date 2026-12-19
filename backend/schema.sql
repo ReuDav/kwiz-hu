@@ -130,6 +130,8 @@ CREATE TABLE `participants` (
   `is_kicked` TINYINT(1) NOT NULL DEFAULT 0,
   `device_id` VARCHAR(64) NULL DEFAULT NULL,
   `device_banned` TINYINT(1) NOT NULL DEFAULT 0,
+  `kicked_at` DATETIME NULL DEFAULT NULL,
+  `kick_reason` VARCHAR(120) NULL DEFAULT NULL,
   `last_seen_at` DATETIME NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
