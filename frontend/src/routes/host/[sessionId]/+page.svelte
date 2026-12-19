@@ -36,6 +36,7 @@
 	let actionError = $state('');
 	let busy = $state(false);
 	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
+	let confirmUnban = $state<{ id: number; nickname: string } | null>(null);
 	let kickReason = $state('');
 	let nowTs = $state(Date.now());
 	let nowTimer: ReturnType<typeof setInterval> | undefined;
@@ -222,6 +223,22 @@
 		});
 	}
 
+	function askUnban(p: HostParticipant) {
+		actionError = '';
+		confirmUnban = { id: p.id, nickname: p.nickname };
+	}
+
+	function cancelUnban() {
+		confirmUnban = null;
+	}
+
+	async function doUnban() {
+		if (!confirmUnban) return;
+		const target = confirmUnban;
+		confirmUnban = null;
+		await action('/sessions/unban.php', { participant_id: target.id });
+	}
+
 	async function copyLink() {
 		try {
 			await navigator.clipboard.writeText(joinUrl);
@@ -284,9 +301,47 @@
 	}
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') cancelKick(); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
 <div class="min-h-screen bg-slate-900 text-white">
+	{#if confirmUnban}
+		<div
+			class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Kitiltás feloldásának megerősítése"
+			onclick={(e) => { if (e.target === e.currentTarget) cancelUnban(); }}
+		>
+			<div class="w-full max-w-sm rounded-2xl bg-slate-800 p-5 text-white shadow-2xl ring-1 ring-white/10">
+				<p class="flex items-center gap-2 text-base font-bold">
+					<Undo2 size={18} class="text-emerald-300" /> Kitiltás feloldása
+				</p>
+				<p class="mt-3 text-sm text-slate-200">
+					Biztosan feloldod <b>{confirmUnban.nickname}</b> kitiltását?
+				</p>
+				<p class="mt-1 text-xs text-slate-400">
+					A játékos újra beléphet a játékba.
+				</p>
+				<div class="mt-5 flex justify-end gap-2">
+					<button
+						type="button"
+						class="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+						onclick={cancelUnban}
+					>
+						Mégse
+					</button>
+					<button
+						type="button"
+						class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+						disabled={busy}
+						onclick={doUnban}
+					>
+						<Undo2 size={15} /> Feloldás
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 	{#if confirmKick}
 		<div
 			class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
@@ -504,7 +559,7 @@
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
 													disabled={busy}
-													onclick={() => action('/sessions/unban.php', { participant_id: p.id })}
+													onclick={() => askUnban(p)}
 													title="Kitiltás feloldása"
 													aria-label={`${p.nickname} kitiltásának feloldása`}
 												>
@@ -858,7 +913,7 @@
 													type="button"
 													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
 													disabled={busy}
-													onclick={() => action('/sessions/unban.php', { participant_id: p.id })}
+													onclick={() => askUnban(p)}
 													title="Kitiltás feloldása"
 													aria-label={`${p.nickname} kitiltásának feloldása`}
 												>
