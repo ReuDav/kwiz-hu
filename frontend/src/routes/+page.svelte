@@ -18,7 +18,7 @@
 </script>
 
 <section class="relative overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-500 text-white">
-	<div class="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:gap-10 sm:py-16 md:grid-cols-2 md:py-24">
+	<div class="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:gap-10 sm:py-16 lg:grid-cols-2 lg:py-24">
 		<div class="flex flex-col justify-center">
 			<span class="mb-4 inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold leading-snug">
 				<Zap size={14} /> Valós idejű játék, regisztráció nélküli játékosoknak
@@ -40,7 +40,7 @@
 				</div>
 		</div>
 
-		<div class="flex items-center">
+		<div class="flex min-w-0 items-center">
 			<div class="w-full rounded-3xl bg-white/10 p-4 shadow-2xl ring-1 ring-white/20 sm:p-6">
 				<p class="mb-3 text-sm font-semibold text-violet-100">Van már belépőkódod?</p>
 				<div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">

@@ -400,7 +400,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
-<div class="min-h-screen bg-slate-900 text-white">
+<div class="min-h-screen overflow-x-clip bg-slate-900 text-white">
 	<StartCountdown value={countdown} />
 	{#if confirmUnban}
 		<div
@@ -599,7 +599,7 @@
 							{:else}
 								<ul class="mt-4 grid grid-cols-1 gap-2">
 									{#each listedParticipants as p (p.id)}
-										<li class="flex items-center gap-3 rounded-xl px-3 py-2.5 {isInactive(p) ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white/10'}">
+										<li class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 {isInactive(p) ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white/10'}">
 											<span class="text-2xl {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-semibold {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
@@ -609,26 +609,26 @@
 													</span>
 												{/if}
 											</span>
-											<span class="flex shrink-0 items-center gap-1.5">
+											<span class="flex shrink-0 flex-wrap items-center gap-1.5">
 												<button
 													type="button"
-													class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
+													class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50 sm:px-2.5"
 													disabled={busy}
 													onclick={() => askKick(p, false)}
 													title="Kitiltás név szerint"
 													aria-label={`${p.nickname} kitiltása`}
 												>
-													<UserX size={14} /> Kitiltás
+													<UserX size={14} /> <span class="hidden sm:inline">Kitiltás</span>
 												</button>
 												<button
 													type="button"
-													class="flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50"
+													class="flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50 sm:px-2.5"
 													disabled={busy}
 													onclick={() => askKick(p, true)}
 													title="Eszköz tiltása ebből a játékból"
 													aria-label={`${p.nickname} eszközének tiltása`}
 												>
-													<MonitorOff size={14} /> Eszköz tiltása
+													<MonitorOff size={14} /> <span class="hidden sm:inline">Eszköz tiltása</span>
 												</button>
 											</span>
 										</li>
@@ -642,12 +642,12 @@
 									</p>
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
-											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
+											<li class="flex max-w-full flex-wrap items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
 												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
 												<span class="min-w-0">
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
-														<span class="mt-0.5 block text-[10px] text-rose-200/90">
+														<span class="mt-0.5 block break-words text-[10px] text-rose-200/90">
 															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at}{' · '}{/if}{p.kick_reason}{/if}
 														</span>
 													{/if}
@@ -723,7 +723,7 @@
 									{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(currentQuestion.media_url) || currentQuestion.media_url.includes('/video/')}
 										<video controls src={currentQuestion.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
 									{:else}
-										<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+										<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
 									{/if}
 								{/if}
 
@@ -996,12 +996,12 @@
 									</p>
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
-											<li class="flex items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
+											<li class="flex max-w-full flex-wrap items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
 												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
 												<span class="min-w-0">
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
-														<span class="mt-0.5 block text-[10px] text-rose-200/90">
+														<span class="mt-0.5 block break-words text-[10px] text-rose-200/90">
 															{#if p.kicked_at}kitiltva {kickTime(p.kicked_at)}-kor{/if}{#if p.kick_reason}{#if p.kicked_at}{' · '}{/if}{p.kick_reason}{/if}
 														</span>
 													{/if}

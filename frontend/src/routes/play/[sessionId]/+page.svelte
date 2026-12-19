@@ -1102,7 +1102,7 @@
 						<p class="truncate text-xs text-violet-200">{game.quiz.title}</p>
 					</div>
 				</div>
-				<div class="flex items-center gap-2 text-sm">
+				<div class="flex flex-wrap items-center gap-2 text-sm">
 					<span class="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 font-semibold">
 						<Trophy size={14} class="text-amber-300" /> {game.rank}. / {game.total_participants}
 					</span>
@@ -1161,7 +1161,7 @@
 					<p class="mt-2 text-xs text-violet-200">A helyezésed még változhat, amíg a hoszt le nem zárja a játékot.</p>
 				{/if}
 
-				<div class="mt-6 grid grid-cols-3 gap-3">
+				<div class="mt-6 grid grid-cols-1 gap-3 min-[400px]:grid-cols-3">
 					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
 						<p class="text-xs uppercase tracking-wide text-violet-200">Helyezés</p>
 						<p class="mt-1 text-2xl font-extrabold">{game.rank}. <span class="text-sm font-medium text-violet-200">/ {game.total_participants}</span></p>
@@ -1187,14 +1187,14 @@
 			<div class="space-y-4">
 				{#each review as r (r.id)}
 					<div class="rounded-2xl bg-white p-4 text-slate-900 shadow-lg sm:p-5">
-						<div class="flex items-start gap-3">
+						<div class="flex flex-wrap items-start gap-3">
 							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white {r.my_is_correct === true ? 'bg-emerald-500' : r.my_is_correct === false ? 'bg-rose-500' : 'bg-slate-400'}">
 								{r.index + 1}
 							</span>
-							<div class="min-w-0 flex-1">
-								<p class="font-bold">{r.question_text}</p>
+							<div class="min-w-0 flex-1 basis-48">
+								<p class="break-words font-bold">{r.question_text}</p>
 								{#if r.media_url}
-									<img src={r.media_url} alt="Kérdés képe" class="mt-2 max-h-48 rounded-lg object-contain" />
+									<img src={r.media_url} alt="Kérdés képe" class="mt-2 max-h-48 max-w-full rounded-lg object-contain" />
 								{/if}
 							</div>
 							{#if r.my_is_correct === true}
@@ -1230,11 +1230,11 @@
 									<div class="rounded-lg bg-slate-50 px-3 py-2 sm:col-span-2">
 										<p class="text-xs text-slate-400">A te válaszod</p>
 										{#if r.type === 'draw'}
-											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" class="mt-1 max-h-64 rounded-lg border border-slate-200 bg-white" />
+											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" class="mt-1 max-h-64 max-w-full rounded-lg border border-slate-200 bg-white" />
 										{:else if r.type === 'audio_response'}
 											<audio controls src={(r.my_answer as { media: string }).media} class="mt-1 w-full"></audio>
 										{:else}
-											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 rounded-lg"><track kind="captions" /></video>
+											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 w-full max-w-full rounded-lg"><track kind="captions" /></video>
 										{/if}
 									</div>
 								{/if}
@@ -1406,9 +1406,9 @@
 					<h2 class="mt-2 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
 						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
-							<video controls src={question.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
+							<video controls src={question.media_url} class="mt-4 max-h-72 w-full max-w-full rounded-xl bg-black"><track kind="captions" /></video>
 						{:else}
-							<img src={question.media_url} alt="Dia képe" class="mt-4 max-h-72 rounded-xl object-contain" />
+							<img src={question.media_url} alt="Dia képe" class="mt-4 max-h-72 max-w-full rounded-xl object-contain" />
 						{/if}
 					{/if}
 					{#if typeof question.metadata?.body === 'string' && question.metadata.body}
@@ -1436,7 +1436,7 @@
 					</div>
 					<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
-						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
 					{/if}
 
 					{#if boardError}
@@ -1595,7 +1595,7 @@
 
 					<h2 class="mt-5 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
 					{#if question.media_url}
-						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 rounded-xl object-contain" />
+						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
 					{/if}
 
 					{#if answerError}

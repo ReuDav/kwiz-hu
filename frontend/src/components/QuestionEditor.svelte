@@ -437,7 +437,7 @@
 						{/if}
 
 						<input
-							class="input {question.type !== 'poll' && !optionWrong(i) ? '!border-emerald-400 !bg-emerald-50/50' : ''}"
+							class="input min-w-0 flex-1 {question.type !== 'poll' && !optionWrong(i) ? '!border-emerald-400 !bg-emerald-50/50' : ''}"
 							placeholder="Válaszopció"
 							bind:value={question.options[i]}
 						/>
@@ -494,7 +494,7 @@
 					<div class="flex items-center gap-2">
 						<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Check size={16} /></span>
 						<input
-							class="input"
+							class="input min-w-0 flex-1"
 							placeholder="Helyes válasz"
 							value={blankValue(i)}
 							oninput={(e) => {
@@ -608,7 +608,7 @@
 						<div class="flex items-center gap-2">
 							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{i + 1}.</span>
 							<input
-								class="input"
+								class="input min-w-0 flex-1"
 								placeholder="Pl. Budapest, Bp"
 								value={blanks()[i]?.join(', ') ?? ''}
 								onchange={(e) => setBlankAnswer(i, e.currentTarget.value)}
@@ -672,7 +672,7 @@
 					<div class="flex items-center gap-2">
 						<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Check size={16} /></span>
 						<input
-							class="input"
+							class="input min-w-0 flex-1"
 							placeholder="Pl. 3/2 vagy 1.5"
 							value={blankValue(i)}
 							oninput={(e) => {
@@ -724,8 +724,8 @@
 					{#each graphPoints() as pt, i}
 						<div class="flex items-center gap-2">
 							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{i + 1}.</span>
-							<input class="input" type="number" step="0.5" placeholder="x" bind:value={pt.x} aria-label={`${i + 1}. pont x`} />
-							<input class="input" type="number" step="0.5" placeholder="y" bind:value={pt.y} aria-label={`${i + 1}. pont y`} />
+							<input class="input min-w-0 flex-1" type="number" step="0.5" placeholder="x" bind:value={pt.x} aria-label={`${i + 1}. pont x`} />
+							<input class="input min-w-0 flex-1" type="number" step="0.5" placeholder="y" bind:value={pt.y} aria-label={`${i + 1}. pont y`} />
 							{#if graphType() === 'point' && graphPoints().length > 1}
 								<button type="button" class="btn-ghost !px-2" onclick={() => removeGraphPoint(i)} aria-label="Pont törlése">
 									<X size={16} />
@@ -749,7 +749,7 @@
 				<div class="space-y-2">
 					{#each catGroups() as _, gi}
 						<div class="flex items-center gap-2">
-							<input class="input" placeholder="Csoport neve" value={catGroups()[gi]} oninput={(e) => (catGroups()[gi] = e.currentTarget.value)} />
+							<input class="input min-w-0 flex-1" placeholder="Csoport neve" value={catGroups()[gi]} oninput={(e) => (catGroups()[gi] = e.currentTarget.value)} />
 							<button type="button" class="btn-ghost !px-2" disabled={catGroups().length <= 2} onclick={() => removeCatGroup(gi)} aria-label="Csoport törlése">
 								<X size={16} />
 							</button>
@@ -766,7 +766,7 @@
 					{#each catItems() as item, i}
 						<div class="flex flex-wrap items-center gap-2">
 							<input class="input min-w-0 flex-1 basis-40" placeholder="Elem szövege" bind:value={item.text} />
-							<select class="input !w-auto" bind:value={item.group}>
+							<select class="input max-w-full !w-auto min-w-0" bind:value={item.group}>
 								{#each catGroups() as g, gi}
 									<option value={gi}>{g}</option>
 								{/each}
@@ -892,7 +892,7 @@
 				<div class="rounded-xl border border-slate-100 p-3">
 					<div class="flex flex-wrap items-center gap-2">
 						<span class="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-xs font-bold text-white">{String.fromCharCode(65 + i)}</span>
-						<select class="input !w-auto" value={part.type} onchange={(e) => setMpPartType(i, e.currentTarget.value as PartType)}>
+						<select class="input max-w-full !w-auto min-w-0" value={part.type} onchange={(e) => setMpPartType(i, e.currentTarget.value as PartType)}>
 							{#each partTypes as [value, label]}
 								<option value={value}>{label}</option>
 							{/each}

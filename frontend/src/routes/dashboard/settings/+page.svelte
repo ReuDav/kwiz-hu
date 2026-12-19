@@ -191,12 +191,12 @@
 	{:else}
 		<div class="card mt-6 p-4 sm:p-6">
 			<div class="flex flex-wrap items-start justify-between gap-4">
-				<div class="flex items-start gap-3">
+				<div class="flex min-w-0 items-start gap-3">
 					<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {enabled ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-500'}">
 						{#if enabled}<ShieldCheck size={22} />{:else}<ShieldOff size={22} />{/if}
 					</span>
-					<div>
-						<h2 class="text-lg font-bold text-slate-900">Kétfaktoros hitelesítés (2FA)</h2>
+					<div class="min-w-0">
+						<h2 class="break-words text-lg font-bold text-slate-900">Kétfaktoros hitelesítés (2FA)</h2>
 						<p class="mt-1 text-sm text-slate-500">
 							{#if enabled}
 								Aktív. Bejelentkezéskor egy 6 jegyű kódot kérünk az authenticator alkalmazásból.

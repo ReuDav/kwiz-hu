@@ -201,21 +201,21 @@
 		<!-- Metrikák -->
 		<div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
-				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={22} /></div>
-				<div>
+				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={22} /></div>
+				<div class="min-w-0">
 					<p class="text-xs uppercase tracking-wide text-slate-400">Résztvevők</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.participant_count}</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
-				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Target size={22} /></div>
-				<div>
+				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Target size={22} /></div>
+				<div class="min-w-0">
 					<p class="text-xs uppercase tracking-wide text-slate-400">Átlagos pontosság</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.avg_accuracy}%</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
-				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-700"><TrendingDown size={22} /></div>
+				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700"><TrendingDown size={22} /></div>
 				<div class="min-w-0">
 					<p class="text-xs uppercase tracking-wide text-slate-400">Legnehezebb kérdés</p>
 					{#if report.metrics.hardest_question}
@@ -313,11 +313,11 @@
 													<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
 												{:else if media}
 													{#if q.type === 'draw'}
-														<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 rounded-lg border border-slate-200 bg-white" />
+														<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 max-w-full rounded-lg border border-slate-200 bg-white" />
 													{:else if q.type === 'audio_response'}
 														<audio controls src={media} class="mt-1 w-full"></audio>
 													{:else}
-														<video controls src={media} class="mt-1 max-h-52 rounded-lg"><track kind="captions" /></video>
+														<video controls src={media} class="mt-1 max-h-52 w-full max-w-full rounded-lg"><track kind="captions" /></video>
 													{/if}
 												{:else}
 													<p class="mt-1 text-sm text-slate-600">{selectedText(q, cell.selected)}</p>

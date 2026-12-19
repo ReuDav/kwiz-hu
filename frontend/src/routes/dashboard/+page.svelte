@@ -261,7 +261,7 @@
 						<div class="card flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_44px_-18px_rgba(76,29,149,0.25)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:p-5">
 							<div class="min-w-0 w-full sm:flex-1">
 								<div class="flex flex-wrap items-center gap-2">
-									<h3 class="truncate font-bold text-slate-900">{session.quiz_title}</h3>
+									<h3 class="min-w-0 max-w-full truncate font-bold text-slate-900">{session.quiz_title}</h3>
 									<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold {session.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70' : session.status === 'waiting' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70' : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200/70'}">
 										<span class="h-1.5 w-1.5 rounded-full {session.status === 'active' ? 'bg-emerald-500' : session.status === 'waiting' ? 'bg-amber-500' : 'bg-slate-400'}"></span>
 										{statusLabel(session.status)}

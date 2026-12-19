@@ -92,7 +92,7 @@
 							<LogIn size={16} />
 							<span class="hidden lg:inline">Belépés</span>
 						</a>
-						<a href="/register" class="btn-primary !px-3 !py-2 !text-xs sm:!px-4 sm:!py-2.5 sm:!text-sm">Regisztráció</a>
+						<a href="/register" class="btn-primary !px-2.5 !py-2 !text-xs sm:!px-4 sm:!py-2.5 sm:!text-sm">Regisztráció</a>
 					{/if}
 				</nav>
 			</div>
