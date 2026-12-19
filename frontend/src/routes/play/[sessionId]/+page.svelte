@@ -36,6 +36,7 @@
 	let game = $state<PlayState | null>(null);
 	let loading = $state(true);
 	let fatal = $state('');
+	let kicked = $state(false);
 	let error = $state('');
 
 	// Válasz UI
@@ -184,6 +185,24 @@
 		}
 	}
 
+	// A hoszt kitiltotta vagy eltávolította a játékost: tiszta üzenet, minden háttérfolyamat leáll.
+	function setRemoved(message: string, isKick: boolean) {
+		if (fatal) return;
+		fatal = message;
+		kicked = isKick;
+		error = '';
+		answerError = '';
+		stopTimers();
+		clearParticipantToken(sessionId);
+		try {
+			stopRecording();
+		} catch {
+			// csendben
+		}
+		mediaStream?.getTracks().forEach((t) => t.stop());
+		mediaStream = null;
+	}
+
 	function schedulePoll() {
 		if (destroyed || fatal) return;
 		if (pollTimer) clearTimeout(pollTimer);
@@ -236,9 +255,10 @@
 			);
 			applyState(data);
 		} catch (e) {
-			if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-				fatal = e.message;
-				stopTimers();
+			if (e instanceof ApiError && e.status === 403) {
+				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+			} else if (e instanceof ApiError && e.status === 404) {
+				setRemoved(e.message, false);
 			} else if (!game) {
 				error = e instanceof ApiError ? e.message : 'Kapcsolódási hiba. Újrapróbálom...';
 			}
@@ -432,6 +452,10 @@
 				game.rank = data.rank;
 			}
 		} catch (e) {
+			if (e instanceof ApiError && e.status === 403) {
+				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+				return;
+			}
 			answerError = e instanceof ApiError ? e.message : 'Nem sikerült elküldeni a választ.';
 			if (e instanceof ApiError && e.status === 409) {
 				await load(false);
@@ -456,6 +480,10 @@
 			if (selectedSingle !== null && hiddenOptions.includes(selectedSingle)) selectedSingle = null;
 			selectedMulti = selectedMulti.filter((i) => !hiddenOptions.includes(i));
 		} catch (e) {
+			if (e instanceof ApiError && e.status === 403) {
+				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+				return;
+			}
 			powerupError = e instanceof ApiError ? e.message : 'Nem sikerült használni a power-upot.';
 			if (e instanceof ApiError && e.status === 409) {
 				await load(false);
@@ -823,6 +851,10 @@
 			board = data.board;
 			return true;
 		} catch (e) {
+			if (e instanceof ApiError && e.status === 403) {
+				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+				return false;
+			}
 			boardError = e instanceof ApiError ? e.message : 'Nem sikerült a művelet.';
 			return false;
 		} finally {
@@ -1050,9 +1082,18 @@
 	<main class="mx-auto max-w-4xl px-3 py-5 sm:px-4 sm:py-10">
 		{#if fatal}
 			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
-				<p class="text-lg font-bold">Nem tudod folytatni a játékot</p>
+				{#if kicked}
+					<span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-600"><X size={28} /></span>
+					<p class="mt-3 text-lg font-bold">Kitiltottak a játékból</p>
+				{:else}
+					<p class="text-lg font-bold">Nem tudod folytatni a játékot</p>
+				{/if}
 				<p class="mt-2 text-sm text-slate-500">{fatal}</p>
-				<a href="/join" class="btn-primary mt-6"><DoorOpen size={18} /> Belépés kóddal</a>
+				{#if kicked}
+					<a href="/" class="btn-primary mt-6">Vissza a főoldalra</a>
+				{:else}
+					<a href="/join" class="btn-primary mt-6"><DoorOpen size={18} /> Belépés kóddal</a>
+				{/if}
 			</div>
 		{:else if loading}
 			<div class="flex justify-center py-24 text-white"><LoaderCircle class="animate-spin" size={40} /></div>
