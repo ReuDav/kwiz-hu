@@ -35,6 +35,7 @@
 	let fatal = $state('');
 	let actionError = $state('');
 	let busy = $state(false);
+	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
 	let qrDataUrl = $state('');
 	let copied = $state(false);
 	let joinUrl = $state('');
@@ -177,6 +178,22 @@
 		}
 	}
 
+	function askKick(p: HostParticipant, device: boolean) {
+		actionError = '';
+		confirmKick = { id: p.id, nickname: p.nickname, device };
+	}
+
+	function cancelKick() {
+		confirmKick = null;
+	}
+
+	async function doKick() {
+		if (!confirmKick) return;
+		const target = confirmKick;
+		confirmKick = null;
+		await action('/sessions/kick.php', target.device ? { participant_id: target.id, ban_device: true } : { participant_id: target.id });
+	}
+
 	async function copyLink() {
 		try {
 			await navigator.clipboard.writeText(joinUrl);
@@ -239,7 +256,56 @@
 	}
 </script>
 
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') cancelKick(); }} />
+
 <div class="min-h-screen bg-slate-900 text-white">
+	{#if confirmKick}
+		<div
+			class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Kitiltás megerősítése"
+			onclick={(e) => { if (e.target === e.currentTarget) cancelKick(); }}
+		>
+			<div class="w-full max-w-sm rounded-2xl bg-slate-800 p-5 text-white shadow-2xl ring-1 ring-white/10">
+				<p class="flex items-center gap-2 text-base font-bold">
+					{#if confirmKick.device}
+						<MonitorOff size={18} class="text-amber-300" /> Eszköz tiltása
+					{:else}
+						<UserX size={18} class="text-rose-300" /> Kitiltás
+					{/if}
+				</p>
+				<p class="mt-3 text-sm text-slate-200">
+					Biztosan kitiltod <b>{confirmKick.nickname}</b> játékost?
+				</p>
+				<p class="mt-1 text-xs text-slate-400">
+					{#if confirmKick.device}
+						A játékos kikerül a játékból, és erről az eszközről sem léphet vissza.
+					{:else}
+						A játékos kikerül a játékból. A nevét később a kitiltottak között feloldhatod.
+					{/if}
+				</p>
+				<div class="mt-5 flex justify-end gap-2">
+					<button
+						type="button"
+						class="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+						onclick={cancelKick}
+					>
+						Mégse
+					</button>
+					<button
+						type="button"
+						class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+						disabled={busy}
+						onclick={doKick}
+					>
+						{#if confirmKick.device}<MonitorOff size={15} />{:else}<UserX size={15} />{/if}
+						Kitiltás
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 	<header class="border-b border-white/10 bg-slate-950/60">
 		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4 sm:py-4">
 			<div class="flex min-w-0 items-center gap-3">
@@ -351,7 +417,7 @@
 													type="button"
 													class="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
 													disabled={busy}
-													onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
+													onclick={() => askKick(p, false)}
 													title="Kitiltás név szerint"
 													aria-label={`${p.nickname} kitiltása`}
 												>
@@ -361,7 +427,7 @@
 													type="button"
 													class="flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50"
 													disabled={busy}
-													onclick={() => action('/sessions/kick.php', { participant_id: p.id, ban_device: true })}
+													onclick={() => askKick(p, true)}
 													title="Eszköz tiltása ebből a játékból"
 													aria-label={`${p.nickname} eszközének tiltása`}
 												>
@@ -692,7 +758,7 @@
 												type="button"
 												class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/40 hover:text-white disabled:opacity-50"
 												disabled={busy}
-												onclick={() => action('/sessions/kick.php', { participant_id: p.id })}
+												onclick={() => askKick(p, false)}
 												title="Kitiltás név szerint"
 												aria-label={`${p.nickname} kitiltása`}
 											>
@@ -702,7 +768,7 @@
 												type="button"
 												class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-300 transition hover:bg-amber-500/40 hover:text-white disabled:opacity-50"
 												disabled={busy}
-												onclick={() => action('/sessions/kick.php', { participant_id: p.id, ban_device: true })}
+												onclick={() => askKick(p, true)}
 												title="Eszköz tiltása ebből a játékból"
 												aria-label={`${p.nickname} eszközének tiltása`}
 											>
