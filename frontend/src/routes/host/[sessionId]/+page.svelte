@@ -340,7 +340,7 @@
 							{#if activeParticipants.length === 0}
 								<p class="mt-4 text-sm text-slate-400">Még senki nem csatlakozott. Oszd meg a kódot vagy a QR-t!</p>
 							{:else}
-								<ul class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+								<ul class="mt-4 grid grid-cols-1 gap-2">
 									{#each activeParticipants as p (p.id)}
 										<li class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5">
 											<span class="text-2xl">{avatarEmoji(p.avatar)}</span>
