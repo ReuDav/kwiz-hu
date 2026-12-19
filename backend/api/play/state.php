@@ -73,7 +73,8 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
         // Szünet alatt az időzítő áll: a szünet kezdetéig eltelt idő számít
         $refMs = $isPaused ? utc_to_ms((string) $p['session_paused_at']) : (microtime(true) * 1000.0);
         $elapsedMs = $refMs - utc_to_ms($startedAt);
-        $remainingMs = (int) max(0.0, min((float) $timeLimitMs, $timeLimitMs - $elapsedMs));
+        // Indításkori visszaszámlálásnál a kezdés a jövőben van: a teljes idő még hátravan.
+        $remainingMs = (int) max(0.0, $timeLimitMs - $elapsedMs);
     }
 
     $questionOut = Game::publicQuestion($question, $index);

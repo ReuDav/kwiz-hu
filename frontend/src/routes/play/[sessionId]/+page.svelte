@@ -5,6 +5,7 @@
 	import { api, apiUpload, ApiError, SSE_BASE } from '$lib/api';
 	import { getParticipantToken, clearParticipantToken } from '$lib/participant';
 	import { avatarEmoji } from '$lib/avatars';
+	import StartCountdown from '$components/StartCountdown.svelte';
 	import type { AnswerFeedback, AnswerValue, DiscussionBoard, MultiPartQuestion, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
 	import { POWERUP_LABELS } from '$lib/types';
 	import { isManualType, isOptionType, isRevealableType } from '$lib/questions';
@@ -38,6 +39,9 @@
 	let fatal = $state('');
 	let kicked = $state(false);
 	let error = $state('');
+	let countdown = $state<number | null>(null);
+	let countdownTimer: ReturnType<typeof setInterval> | undefined;
+	let countdownShownFor = -1;
 
 	// Válasz UI
 	let selectedSingle = $state<number | null>(null);
@@ -172,9 +176,26 @@
 	function stopTimers() {
 		if (pollTimer) clearTimeout(pollTimer);
 		if (tickTimer) clearInterval(tickTimer);
+		if (countdownTimer) clearInterval(countdownTimer);
+		countdown = null;
+		countdownTimer = undefined;
 		pollTimer = undefined;
 		tickTimer = undefined;
 		closeSse();
+	}
+
+	function startCountdown(seconds: number) {
+		if (countdownTimer) clearInterval(countdownTimer);
+		countdown = Math.max(1, seconds);
+		countdownTimer = setInterval(() => {
+			if (countdown === null || countdown <= 1) {
+				countdown = null;
+				if (countdownTimer) clearInterval(countdownTimer);
+				countdownTimer = undefined;
+				return;
+			}
+			countdown -= 1;
+		}, 1000);
 	}
 
 	function closeSse() {
@@ -278,6 +299,15 @@
 		const hostPaced = data.session.mode === 'live' && data.session.pace_type === 'instructor';
 		const q = data.question;
 		game = data;
+
+		// Indításkori 3-2-1 visszaszámlálás: a kérdés kezdete a jövőben van.
+		if (q && q.id !== countdownShownFor && !q.already_answered && data.session.status === 'active' && q.started_at) {
+			const delay = Date.parse(q.started_at) - Date.parse(data.server_time);
+			if (Number.isFinite(delay) && delay > 150) {
+				countdownShownFor = q.id;
+				startCountdown(Math.min(3, Math.ceil(delay / 1000)));
+			}
+		}
 
 		if (q && q.type === 'discussion_board' && q.board) {
 			board = q.board;
@@ -1060,6 +1090,7 @@
 </script>
 
 <div class="min-h-screen bg-gradient-to-br from-violet-700 via-indigo-700 to-slate-900 text-white">
+	<StartCountdown value={countdown} />
 	<!-- Felső sáv -->
 	{#if game && !fatal}
 		<header class="border-b border-white/10 bg-black/20">

@@ -25,7 +25,9 @@ if ($count === 0) {
     Response::error('A kvízhez legalább egy kérdés kell.', 422);
 }
 
+// A játék 3 másodperc múlva indul: addig a kliens 3-2-1 visszaszámlálást mutat, és az időzítő még nem telik.
+$startAt = ms_to_utc(microtime(true) * 1000.0 + 3000.0);
 $db->prepare("UPDATE sessions SET status = 'active', current_question_index = 0, question_started_at = ?, paused_at = NULL, revealed_at = NULL WHERE id = ? AND status = 'waiting'")
-    ->execute([now_utc_ms(), $sessionId]);
+    ->execute([$startAt, $sessionId]);
 
 Response::ok(['session' => Quiz::findSession($db, $sessionId)]);

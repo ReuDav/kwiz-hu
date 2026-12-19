@@ -8,6 +8,7 @@
 	import { avatarEmoji } from '$lib/avatars';
 	import { isOptionType, isRevealableType } from '$lib/questions';
 	import Leaderboard from '$components/Leaderboard.svelte';
+	import StartCountdown from '$components/StartCountdown.svelte';
 	import QRCode from 'qrcode';
 	import {
 		Play,
@@ -37,7 +38,20 @@
 	let busy = $state(false);
 	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
 	let confirmUnban = $state<{ id: number; nickname: string } | null>(null);
+	const KICK_REASONS = [
+		'Zavarás a játékban',
+		'Csalás',
+		'Illetlen viselkedés',
+		'Illetlen név',
+		'Többszörös belépés',
+		'Egyéb'
+	];
 	let kickReason = $state('');
+	let countdown = $state<number | null>(null);
+	let countdownTimer: ReturnType<typeof setInterval> | undefined;
+	let countdownStarted = false;
+	let autoNextTimer: ReturnType<typeof setTimeout> | undefined;
+	let autoNextFor = -1;
 	let nowTs = $state(Date.now());
 	let nowTimer: ReturnType<typeof setInterval> | undefined;
 	const INACTIVE_MS = 15000;
@@ -74,8 +88,31 @@
 		destroyed = true;
 		if (pollTimer) clearTimeout(pollTimer);
 		if (nowTimer) clearInterval(nowTimer);
+		if (countdownTimer) clearInterval(countdownTimer);
+		if (autoNextTimer) clearTimeout(autoNextTimer);
 		closeSse();
 	});
+
+	function startCountdown(seconds: number) {
+		if (countdownTimer) clearInterval(countdownTimer);
+		countdown = Math.max(1, seconds);
+		countdownTimer = setInterval(() => {
+			if (countdown === null || countdown <= 1) {
+				countdown = null;
+				if (countdownTimer) clearInterval(countdownTimer);
+				countdownTimer = undefined;
+				return;
+			}
+			countdown -= 1;
+		}, 1000);
+	}
+
+	function cancelAutoNext() {
+		if (autoNextTimer) {
+			clearTimeout(autoNextTimer);
+			autoNextTimer = undefined;
+		}
+	}
 
 	function closeSse() {
 		sseConnected = false;
@@ -143,6 +180,14 @@
 		try {
 			const data = await api<HostState>(`/sessions/show.php?id=${sessionId}`, { auth: true });
 			hs = data;
+			// Indításkori 3-2-1 visszaszámlálás: a játék kezdete a jövőben van.
+			if (data.session.status === 'active' && data.session.current_question_index === 0 && !countdownStarted && data.session.question_started_at) {
+				const delay = Date.parse(data.session.question_started_at) - Date.parse(data.server_time ?? '');
+				if (Number.isFinite(delay) && delay > 150) {
+					countdownStarted = true;
+					startCountdown(Math.min(3, Math.ceil(delay / 1000)));
+				}
+			}
 			if (data.session.join_code !== lastCode && typeof window !== 'undefined') {
 				lastCode = data.session.join_code;
 				joinUrl = `${window.location.origin}/join?code=${data.session.join_code}`;
@@ -297,6 +342,34 @@
 			: null
 	);
 
+	// Hoszt vezérelt játék: automatikus továbblépés, ha minden aktív játékos válaszolt,
+	// vagy ha az aktuális kérdés ideje lejárt. 3 mp késleltetés, hogy látszódjon a visszajelzés.
+	$effect(() => {
+		const s = hs?.session;
+		const q = currentQuestion;
+		if (!hs || !s || s.status !== 'active' || s.mode !== 'live' || s.pace_type !== 'instructor') return;
+		if (s.paused_at || s.revealed_at || busy) {
+			cancelAutoNext();
+			return;
+		}
+		if (!q || q.type === 'slide' || q.type === 'discussion_board') return;
+		const idx = s.current_question_index ?? 0;
+		if (autoNextFor === idx) return;
+		const allAnswered = hs.stats.total > 0 && hs.stats.answered >= hs.stats.total;
+		const startedMs = s.question_started_at ? Date.parse(s.question_started_at) : NaN;
+		const expired = Number.isFinite(startedMs) && q.time_limit > 0 && nowTs - startedMs > q.time_limit * 1000;
+		if (!allAnswered && !expired) {
+			cancelAutoNext();
+			return;
+		}
+		if (autoNextTimer) return;
+		autoNextTimer = setTimeout(() => {
+			autoNextTimer = undefined;
+			autoNextFor = idx;
+			void action('/sessions/next-question.php');
+		}, 3000);
+	});
+
 	function countFor(index: number): number {
 		if (!hs) return 0;
 		return hs.stats.option_counts[String(index)] ?? 0;
@@ -328,6 +401,7 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
 <div class="min-h-screen bg-slate-900 text-white">
+	<StartCountdown value={countdown} />
 	{#if confirmUnban}
 		<div
 			class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
@@ -394,13 +468,12 @@
 				</p>
 				<label class="mt-4 block">
 					<span class="text-xs font-semibold text-slate-300">Ok (nem kötelező)</span>
-					<input
-						class="input mt-1 w-full"
-						type="text"
-						maxlength="100"
-						placeholder="pl. zavarás, csalás"
-						bind:value={kickReason}
-					/>
+					<select class="input mt-1 w-full" bind:value={kickReason}>
+						<option value="">Nincs ok megadása</option>
+						{#each KICK_REASONS as r (r)}
+							<option value={r}>{r}</option>
+						{/each}
+					</select>
 				</label>
 				<div class="mt-5 flex justify-end gap-2">
 					<button

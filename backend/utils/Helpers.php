@@ -33,6 +33,14 @@ function now_utc_ms(): string
     return gmdate('Y-m-d H:i:s', $sec) . sprintf('.%03d', $ms);
 }
 
+/** Epoch milliszekundum -> UTC DATETIME(3). */
+function ms_to_utc(float $ms): string
+{
+    $sec = (int) floor($ms / 1000.0);
+    $milli = (int) floor($ms - $sec * 1000.0);
+    return gmdate('Y-m-d H:i:s', $sec) . sprintf('.%03d', $milli);
+}
+
 /** UTC DATETIME(3) -> milliszekundum (float, epoch). */
 function utc_to_ms(string $datetime): float
 {

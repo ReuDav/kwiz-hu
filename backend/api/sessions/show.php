@@ -95,4 +95,5 @@ Response::ok([
         'total' => $activeCount,
         'option_counts' => $optionCountsOut,
     ],
+    'server_time' => iso_utc(now_utc()),
 ]);

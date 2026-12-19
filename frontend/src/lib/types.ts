@@ -218,6 +218,7 @@ export interface HostState {
 		total: number;
 		option_counts: Record<string, number>;
 	};
+	server_time?: string;
 }
 
 export interface PlayerQuestion {
