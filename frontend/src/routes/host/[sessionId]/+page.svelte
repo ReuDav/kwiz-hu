@@ -36,6 +36,9 @@
 	let actionError = $state('');
 	let busy = $state(false);
 	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
+	let nowTs = $state(Date.now());
+	let nowTimer: ReturnType<typeof setInterval> | undefined;
+	const INACTIVE_MS = 15000;
 	let qrDataUrl = $state('');
 	let copied = $state(false);
 	let joinUrl = $state('');
@@ -56,6 +59,7 @@
 			goto('/login');
 			return;
 		}
+		nowTimer = setInterval(() => (nowTs = Date.now()), 3000);
 		await load();
 		loading = false;
 		if (!fatal) {
@@ -67,6 +71,7 @@
 	onDestroy(() => {
 		destroyed = true;
 		if (pollTimer) clearTimeout(pollTimer);
+		if (nowTimer) clearInterval(nowTimer);
 		closeSse();
 	});
 
@@ -176,6 +181,13 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	function isInactive(p: HostParticipant): boolean {
+		if (!p.last_seen_at) return true;
+		const seen = Date.parse(p.last_seen_at);
+		if (!Number.isFinite(seen)) return false;
+		return nowTs - seen > INACTIVE_MS;
 	}
 
 	function askKick(p: HostParticipant, device: boolean) {
@@ -409,9 +421,14 @@
 							{:else}
 								<ul class="mt-4 grid grid-cols-1 gap-2">
 									{#each activeParticipants as p (p.id)}
-										<li class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5">
-											<span class="text-2xl">{avatarEmoji(p.avatar)}</span>
-											<span class="min-w-0 flex-1 truncate font-semibold">{p.nickname}</span>
+										<li class="flex items-center gap-3 rounded-xl px-3 py-2.5 {isInactive(p) ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white/10'}">
+											<span class="text-2xl {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
+											<span class="min-w-0 flex-1 truncate font-semibold {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
+											{#if isInactive(p)}
+												<span class="flex shrink-0 items-center gap-1 rounded-full bg-slate-500/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300" title="A játékos régóta nem adott életjelet">
+													<Clock size={11} /> Inaktív
+												</span>
+											{/if}
 											<span class="flex shrink-0 items-center gap-1.5">
 												<button
 													type="button"
@@ -746,8 +763,13 @@
 								<ul class="space-y-2">
 									{#each activeParticipants as p (p.id)}
 										<li class="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
-											<span class="text-lg">{avatarEmoji(p.avatar)}</span>
-											<span class="min-w-0 flex-1 truncate font-medium">{p.nickname}</span>
+											<span class="text-lg {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
+											<span class="min-w-0 flex-1 truncate font-medium {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
+											{#if isInactive(p)}
+												<span class="flex shrink-0 items-center gap-1 rounded-full bg-slate-500/25 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-300" title="A játékos régóta nem adott életjelet">
+													<Clock size={10} /> Inaktív
+												</span>
+											{/if}
 											<span class="tabular-nums font-bold text-violet-300">{p.score}</span>
 											{#if hs.session.pace_type !== 'instructor'}
 												<span class="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
