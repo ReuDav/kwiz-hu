@@ -192,6 +192,25 @@
 		return nowTs - seen > INACTIVE_MS;
 	}
 
+	// Hány másodperce nem adott életjelet a játékos (null, ha aktív vagy nincs adat).
+	function inactiveSeconds(p: HostParticipant): number | null {
+		if (!p.last_seen_at) return null;
+		const seen = Date.parse(p.last_seen_at);
+		if (!Number.isFinite(seen)) return null;
+		const diff = nowTs - seen;
+		if (diff <= INACTIVE_MS) return null;
+		return Math.floor(diff / 1000);
+	}
+
+	function inactiveLabel(p: HostParticipant): string {
+		const sec = inactiveSeconds(p);
+		if (sec === null) return 'Inaktív';
+		if (sec < 60) return `Inaktív ${sec} mp`;
+		const min = Math.floor(sec / 60);
+		if (min < 60) return `Inaktív ${min} perc`;
+		return `Inaktív ${Math.floor(min / 60)} óra ${min % 60} perc`;
+	}
+
 	function askKick(p: HostParticipant, device: boolean) {
 		actionError = '';
 		kickReason = '';
@@ -255,6 +274,11 @@
 
 	const kickedParticipants = $derived(
 		hs ? hs.participants.filter((p) => p.is_kicked) : []
+	);
+
+	// A listákban az inaktív játékosok elöl állnak (a ranglista sorrendje nem változik).
+	const listedParticipants = $derived(
+		[...activeParticipants].sort((a, b) => Number(isInactive(b)) - Number(isInactive(a)))
 	);
 
 	const leaderboard = $derived<LeaderboardEntry[]>(
@@ -501,14 +525,14 @@
 								<p class="mt-4 text-sm text-slate-400">Még senki nem csatlakozott. Oszd meg a kódot vagy a QR-t!</p>
 							{:else}
 								<ul class="mt-4 grid grid-cols-1 gap-2">
-									{#each activeParticipants as p (p.id)}
+									{#each listedParticipants as p (p.id)}
 										<li class="flex items-center gap-3 rounded-xl px-3 py-2.5 {isInactive(p) ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white/10'}">
 											<span class="text-2xl {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-semibold {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
 												{#if isInactive(p)}
 													<span class="mt-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400" title="A játékos régóta nem adott életjelet">
-														<Clock size={10} /> Inaktív
+														<Clock size={10} /> {inactiveLabel(p)}
 													</span>
 												{/if}
 											</span>
@@ -851,14 +875,14 @@
 								<p class="text-sm text-slate-400">Még nincs játékos.</p>
 							{:else}
 								<ul class="space-y-2">
-									{#each activeParticipants as p (p.id)}
+									{#each listedParticipants as p (p.id)}
 										<li class="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
 											<span class="text-lg {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
 												{#if isInactive(p)}
 													<span class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-400" title="A játékos régóta nem adott életjelet">
-														<Clock size={9} /> Inaktív
+														<Clock size={9} /> {inactiveLabel(p)}
 													</span>
 												{/if}
 											</span>
