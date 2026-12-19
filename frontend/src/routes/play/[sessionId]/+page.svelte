@@ -203,6 +203,15 @@
 		mediaStream = null;
 	}
 
+	// Kitiltás hiba: az API 403-at ad vissza kicked jelöléssel (vagy a kitiltás szövegével).
+	function isKickedError(e: unknown): boolean {
+		if (!(e instanceof ApiError) || e.status !== 403) return false;
+		const d = e.data as { kicked?: unknown } | null;
+		if (d !== null && typeof d === 'object' && d.kicked === true) return true;
+		const m = e.message.toLowerCase();
+		return m.includes('kitiltott') || m.includes('eltávolítottak');
+	}
+
 	function schedulePoll() {
 		if (destroyed || fatal) return;
 		if (pollTimer) clearTimeout(pollTimer);
@@ -255,8 +264,8 @@
 			);
 			applyState(data);
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 403) {
-				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+			if (isKickedError(e)) {
+				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 			} else if (e instanceof ApiError && e.status === 404) {
 				setRemoved(e.message, false);
 			} else if (!game) {
@@ -452,8 +461,8 @@
 				game.rank = data.rank;
 			}
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 403) {
-				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+			if (isKickedError(e)) {
+				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 				return;
 			}
 			answerError = e instanceof ApiError ? e.message : 'Nem sikerült elküldeni a választ.';
@@ -480,8 +489,8 @@
 			if (selectedSingle !== null && hiddenOptions.includes(selectedSingle)) selectedSingle = null;
 			selectedMulti = selectedMulti.filter((i) => !hiddenOptions.includes(i));
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 403) {
-				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+			if (isKickedError(e)) {
+				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 				return;
 			}
 			powerupError = e instanceof ApiError ? e.message : 'Nem sikerült használni a power-upot.';
@@ -851,8 +860,8 @@
 			board = data.board;
 			return true;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 403) {
-				setRemoved('A hoszt kitiltott ebből a játékból. Ha tévedés történt, szólj a hosztnak.', true);
+			if (isKickedError(e)) {
+				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 				return false;
 			}
 			boardError = e instanceof ApiError ? e.message : 'Nem sikerült a művelet.';

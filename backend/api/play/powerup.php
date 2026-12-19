@@ -23,7 +23,7 @@ if ($p === null) {
     Response::error('A játékos nem található. Csatlakozz újra a kóddal.', 404);
 }
 if ((int) $p['is_kicked'] === 1) {
-    Response::error('Eltávolítottak a játékból.', 403);
+    Response::error('A hoszt kitiltott ebből a játékból.', 403, ['kicked' => true]);
 }
 
 Game::expireIfNeeded($db, $p);

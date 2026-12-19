@@ -147,7 +147,7 @@ function sse_handle_request($sock, string $headerBlock, PDO $db, string $host): 
             if (!is_array($row)) {
                 $error = 'A játékos nem található.';
             } elseif ((int) $row['is_kicked'] === 1) {
-                $error = 'Eltávolítottak a játékból.';
+                $error = 'A hoszt kitiltott ebből a játékból.';
             } else {
                 $sessionId = (int) $row['session_id'];
                 $participantId = (int) $row['id'];
