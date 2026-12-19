@@ -21,6 +21,7 @@
 		BarChart3,
 		UserX,
 		MonitorOff,
+		Undo2,
 		Trophy,
 		Clock,
 		Pause,
@@ -372,7 +373,27 @@
 								</ul>
 							{/if}
 							{#if kickedParticipants.length > 0}
-								<p class="mt-4 text-xs text-slate-500">Kitiltva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
+								<div class="mt-4 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+									<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kitiltva</p>
+									<ul class="mt-2 flex flex-wrap gap-2">
+										{#each kickedParticipants as p (p.id)}
+											<li class="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs text-slate-200">
+												<span aria-hidden="true">{avatarEmoji(p.avatar)}</span>
+												<span class="font-medium">{p.nickname}</span>
+												<button
+													type="button"
+													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
+													disabled={busy}
+													onclick={() => action('/sessions/unban.php', { participant_id: p.id })}
+													title="Kitiltás feloldása"
+													aria-label={`${p.nickname} kitiltásának feloldása`}
+												>
+													<Undo2 size={12} /> Feloldás
+												</button>
+											</li>
+										{/each}
+									</ul>
+								</div>
 							{/if}
 						</div>
 					</div>
@@ -690,7 +711,27 @@
 								</ul>
 							{/if}
 							{#if kickedParticipants.length > 0}
-								<p class="mt-3 text-xs text-slate-500">Kitiltva: {kickedParticipants.map((p) => p.nickname).join(', ')}</p>
+								<div class="mt-3 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+									<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kitiltva</p>
+									<ul class="mt-2 flex flex-wrap gap-2">
+										{#each kickedParticipants as p (p.id)}
+											<li class="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs text-slate-200">
+												<span aria-hidden="true">{avatarEmoji(p.avatar)}</span>
+												<span class="font-medium">{p.nickname}</span>
+												<button
+													type="button"
+													class="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/40 hover:text-white disabled:opacity-50"
+													disabled={busy}
+													onclick={() => action('/sessions/unban.php', { participant_id: p.id })}
+													title="Kitiltás feloldása"
+													aria-label={`${p.nickname} kitiltásának feloldása`}
+												>
+													<Undo2 size={12} /> Feloldás
+												</button>
+											</li>
+										{/each}
+									</ul>
+								</div>
 							{/if}
 						</div>
 					</div>

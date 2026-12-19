@@ -79,10 +79,32 @@ if ($deviceId !== '') {
     }
 }
 
-// Ugyanaz a becenév nem lehet kétszer ugyanabban a játékban
-$dup = $db->prepare('SELECT id FROM participants WHERE session_id = ? AND is_kicked = 0 AND LOWER(nickname) = LOWER(?) LIMIT 1');
+// Ugyanaz a becenév nem lehet kétszer ugyanabban a játékban.
+// Kivétel: ugyanaz az eszköz ugyanazzal a névvel visszatér (pl. feloldott kitiltás után).
+$dup = $db->prepare('SELECT id, device_id FROM participants WHERE session_id = ? AND is_kicked = 0 AND LOWER(nickname) = LOWER(?) LIMIT 1');
 $dup->execute([$sessionId, $nickname]);
-if ($dup->fetchColumn() !== false) {
+$dupRow = $dup->fetch();
+if (is_array($dupRow)) {
+    $dupDevice = trim((string) ($dupRow['device_id'] ?? ''));
+    if ($deviceId !== '' && $dupDevice !== '' && hash_equals($dupDevice, $deviceId)) {
+        $now = now_utc();
+        $token = uuid_v4();
+        $db->prepare('UPDATE participants SET participant_token = ?, avatar = ?, last_seen_at = ? WHERE id = ?')
+            ->execute([$token, $avatar, $now, (int) $dupRow['id']]);
+        Response::ok([
+            'participant_token' => $token,
+            'participant_id' => (int) $dupRow['id'],
+            'session' => [
+                'id' => $sessionId,
+                'join_code' => (string) $session['join_code'],
+                'status' => (string) $session['status'],
+                'mode' => (string) $session['mode'],
+                'pace_type' => (string) $session['pace_type'],
+                'quiz_id' => (int) $session['quiz_id'],
+                'quiz_title' => (string) $session['quiz_title'],
+            ],
+        ], 200);
+    }
     RateLimiter::fail('join_ip', $ip, 20, 300, 300);
     Response::error('Ez a becenév már foglalt ebben a játékban. Válassz másikat!', 409);
 }
