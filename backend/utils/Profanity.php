@@ -55,7 +55,7 @@ manwhore manwhores skank skanks skanky skankface tramp tramps thot thots thotty 
 jizzface cum cumming cummer cumdump cumdumpster cumslut cumsluts cumshot cumshots cumbucket cumrag
 bukkake creampie creampies blowjob blowjobs handjob handjobs footjob footjobs rimjob rimjobs titjob
 titjobs boobjob boobjobs deepthroat deepthroats masturbate masturbates masturbating masturbation
-masturbator masturbators dildo dildos vibrator vibrators buttplug buttplugs anal anus anals
+masturbator masturbators dildo dildos vibrator vibrators buttplug buttplugs anal anus
 anilingus orgasm orgasms orgasmic erection erections ejaculate ejaculates ejaculation ejaculating
 semen sperm precum porn porno pornhub pornographic pornographer pornographers pornstar pornstars xxx
 xxxx xxxxx rape raped rapes raping rapist rapists raper rapers rapefantasy rapetoy pedo pedos
@@ -107,12 +107,12 @@ faszmérő faszmeregetes faszmania faszlyuk lofasz lofaszsag lofaszok lofasznyi 
 hulyeseg hulyesegek hulyules hulyit hulyites hulyegyerek hulyegyerekek hulyeje hulyenek hulyez
 hulyezik hulyeskedik buta butak butasag mamlasz mamlaszok barom baromarcu baromarcok baromallat
 baromallatok baromkodik baromsag baromsagok baromkodas idiota idiotak idiotasag imbecilis
-imbecilisek imbecilliseg debil debilis debilség retardalt retardaltak retardaltsag fogyatekos
-fogyatekosok fogyatekossag nyomorek nyomorekok nyomoreksag gyoker gyokerek gyokerseg gyokerarcu
-gyokerfeju gyokerkepu tusko tuskok tuskoFEJU tokfej tokfejek tokfeju tokhulye tokfilko tokfilkok
+imbecilisek imbecilliseg debil debilis debilség retardalt retardaltak retardaltsag nyomorek
+nyomorekok nyomoreksag gyokerseg gyokerarcu
+gyokerfeju gyokerkepu tuskoFEJU tokfej tokfejek tokfeju tokhulye tokfilko tokfilkok
 tokfejes fafej fafejek fafeju fafejuseg bunkó bunkók bunkosag bunkoarcu taho tahok tahosag suttyo
 suttyok suttyosag proli prolik prolisag csolako csolakok csovesek csoves szutyok szutykok szutykos
-szemet szemetlada szemetladak szemetarcu szemetkupac rohadek rohadekok rohadtsag rohadt rohadtak
+szemetarcu rohadek rohadekok rohadtsag rohadt rohadtak
 rohadeka rohadekarcu ganet ganek ganes ganehanyo ganezik szar szarok szaros szarhazi szarhaziak
 szarhazisag szarhaziarcu szararcu szararcok szarfaszu szarfaszuak szarzsak szarzsakok szaralak
 szaralakok szarkupac szarkupacok szarsag szarsagok szarszagu szarba szarbamenj szarakodik szarakodas
@@ -125,34 +125,34 @@ szarul szarabb szarhazik szarhazizz szarhazizzal gecihulye gecifej gecizhet geci
 ribancsag ribancos ribancarcu ringyo ringyok ringyos ringyosag lotyo lotyok lotyosag lotyoarcu
 kokott kokottok prosti prostik szajha szajhak szajhasag szajhaarcu buzi buzik buzis buzisag buzizik
 buzizas buzul buzero buzeral buzerlas buzerans buzeransok buzerancia buziskodik buziskodas buzifika
-buziarcu buzifeju homokos homokosok homokossag homokoskodik neger negerek negerke negerecske
+buziarcu buzifeju homokosok homokossag homokoskodik neger negerek negerke negerecske
 negerfiu negerlany negerarcu negerseg negerez negerezik negro negrok negerbebi negerszopo
-negerszopok cigany ciganyok ciganyt ciganyoz ciganyozas ciganyozik ciganyoznak ciganybunozes
-ciganybunozo ciganybanda ciganycsorda ciganyfeszek ciganygetto ciganykodik ciganykodas ciganypicsa
-ciganykurva ciganygyerek ciganygyerekek ciganyozó cigo cigok cigozik cigozas zsido zsidok zsidot
+negerszopok ciganyoz ciganyozas ciganyozik ciganyoznak ciganybunozes
+ciganybunozo ciganycsorda ciganyfeszek ciganygetto ciganykodik ciganykodas ciganypicsa
+ciganykurva ciganyozó cigo cigok cigozik cigozas
 zsidoz zsidozas zsidozik zsidozo zsidocsicska zsidocsicskak zsidogyulolet zsidogyulolo zsidoellenes
-zsidoveres zsidokartya olah olahok olahoz tot totok totoz totaz tirpak tirpakok tirpakoskodik ruski
-ruszki ruszkik ruszkizik ruszkizas budos budoscigany budoszsido budosneger budosparaszt budosbunko
+zsidoveres zsidokartya tot totok totoz totaz tirpak tirpakok tirpakoskodik ruski
+ruszki ruszkik ruszkizik ruszkizas budoscigany budoszsido budosneger budosparaszt budosbunko
 budosproli budosromán budosruszki budosolah menjvisszaafoldedre menjvisszaahazadba
 menjvisszatorokorszagba takarodjhaza feherszemét pina pinak pinas pinazik pinazas pinaba puna punak
 punas punazik punci puncik puncis puncizik puncizas punciarcu puncifeju punna punnak csocs csocsok
-csocsos csocsu csocsorészik csocsezik cicik cicis cicizik bimbó bimbók bimbos mellbimbo
-mellbimbok nagymellu himvesszo himvesszok penisz peniszek vaginak huvely huvelyek klitorisz
-szemeremtest here herek ondó ondóik ondózásporno orgazmus orgazmusok merevedes maszturbal
+csocsos csocsu csocsorészik csocsezik cicik cicis cicizik mellbimbo
+mellbimbok nagymellu himvesszo himvesszok penisz peniszek vaginak klitorisz
+szemeremtest ondó ondóik ondózásporno orgazmus orgazmusok merevedes maszturbal
 maszturbalas maszturbacio szex szexel szexeles szexelnek szexi szexis szexizik szexizes szexvideo
-szexporno szexbolt szexshop szexualis pornok pornozik pornozas pornoszinész pornofilm pornovideo
-oral oralis oralszex analis analszex szodomia szodomita zoofilia allatbaszo allatbaszas gyerekporno
-gyermekporno pedofil pedofilek pedofilia eroszak eroszakol eroszakolas eroszakolo megeroszakol
-megeroszakolt megeroszakolas nemieroszak zaklat zaklato zaklatas szexualiszaklatas balfek balfekek
-balfacan balfacanok luke lukek nyamnyila nyamnyilak nyapic nyapicok pipogya pipogyak tutyimutyi
+szexporno szexbolt szexshop pornok pornozik pornozas pornoszinész pornofilm pornovideo
+oralszex analszex szodomia szodomita zoofilia allatbaszo allatbaszas gyerekporno
+gyermekporno pedofil pedofilek pedofilia eroszakol eroszakolas eroszakolo megeroszakol
+megeroszakolt megeroszakolas balfek balfekek
+balfacan balfacanok nyamnyila nyamnyilak nyapic nyapicok pipogya pipogyak tutyimutyi
 tutyimutyik mafla maflak kokler koklerek kontar kontarok pancser pancserek pojaca pojacak csirkefogo
 csirkefogok gazember gazemberek gazficko gazfickok bitang bitangok korcs korcsok fattyu fattyuk
-alavalo alavalok hitvany hitvanyok becstelen becstelenek sopredek sopredekek csocselek csocselekek
+alavalo alavalok hitvany hitvanyok sopredek sopredekek
 nacizmus naci nacik neonaci neonacik fasiszta fasisztak fasizmus hitlerista hitleristak komcsi
 komcsik libsi libsik fidesznyik fidesznyikek hazaarulo hazaarulok faszoskodik ribanckodik
-szajhaskodik fostos takarodj takarodjatok innen haza menj anyadba baszdmeg baszodj baszodjal
+szajhaskodik fostos takarodj takarodjatok anyadba baszdmeg baszodj baszodjal
 baszni baszik baszott baszas baszogat baszogatas baszogatlak baszdki baszdgeci baszdkurva
-baszodjameg szopofasz szopjle szopdki szopd anyad anyadat bazdmeg bazmeg
+baszodjameg szopofasz szopjle szopdki szopd bazdmeg bazmeg
 WORDS;
 
     private const CHAR_MAP = [
