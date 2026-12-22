@@ -150,7 +150,7 @@ csirkefogok gazember gazemberek gazficko gazfickok bitang bitangok korcs korcsok
 alavalo alavalok hitvany hitvanyok becstelen becstelenek sopredek sopredekek csocselek csocselekek
 nacizmus naci nacik neonaci neonacik fasiszta fasisztak fasizmus hitlerista hitleristak komcsi
 komcsik libsi libsik fidesznyik fidesznyikek hazaarulo hazaarulok faszoskodik ribanckodik
-szajhaskodik fostos takarodj takarodjatok innen haza a menj anyadba baszdmeg baszodj baszodjal
+szajhaskodik fostos takarodj takarodjatok innen haza menj anyadba baszdmeg baszodj baszodjal
 baszni baszik baszott baszas baszogat baszogatas baszogatlak baszdki baszdgeci baszdkurva
 baszodjameg szopofasz szopjle szopdki szopd anyad anyadat bazdmeg bazmeg
 WORDS;
