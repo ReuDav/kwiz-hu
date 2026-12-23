@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { MultiPartQuestion, Question, QuestionType } from '$lib/types';
 	import { QUESTION_TYPE_LABELS } from '$lib/types';
 	import { defaultMetadata, isManualType } from '$lib/questions';
-	import { Trash2, ArrowUp, ArrowDown, Plus, X, Check } from 'lucide-svelte';
+	import { Trash2, ArrowUp, ArrowDown, Plus, X, Check, Code2 } from 'lucide-svelte';
 	import ListInput from '$components/ListInput.svelte';
 	import MediaUpload from '$components/MediaUpload.svelte';
+	import { MEDIA_STYLES, normalizeMediaStyle } from '$lib/media';
 
 	let {
 		question = $bindable(),
@@ -29,6 +31,44 @@
 
 	const isManual = $derived(isManualType(question.type));
 	const hasTimer = $derived(question.type !== 'slide' && question.type !== 'discussion_board');
+
+	/* ---- kódrészlet ---- */
+	let questionTextarea: HTMLTextAreaElement | null = $state(null);
+	const CODE_PLACEHOLDER = 'ide jön a kód';
+
+	function insertQuestionCode() {
+		const current = question.question_text ?? '';
+		const start = questionTextarea?.selectionStart ?? current.length;
+		const end = questionTextarea?.selectionEnd ?? current.length;
+		const selected = current.slice(start, end);
+		const before = current.slice(0, start);
+		const after = current.slice(end);
+		const prefix = before !== '' && !before.endsWith('\n') ? '\n' : '';
+		const body = selected || CODE_PLACEHOLDER;
+		const block = '```\n' + body + '\n```\n';
+		question.question_text = before + prefix + block + after;
+		const blockStart = (before + prefix).length;
+		const selStart = selected ? blockStart + block.length : blockStart + 4;
+		const selEnd = selected ? selStart : selStart + CODE_PLACEHOLDER.length;
+		tick().then(() => {
+			if (!questionTextarea) return;
+			questionTextarea.focus();
+			questionTextarea.setSelectionRange(selStart, selEnd);
+		});
+	}
+
+	function toggleOptionCode(i: number) {
+		const raw = (question.options[i] ?? '').replace(/\r\n?/g, '\n');
+		const trimmed = raw.trim();
+		const open = /^`{3,}[ \t]*[^`\n]*\n?/.exec(trimmed);
+		const closed = /`{3}\s*$/.test(trimmed);
+		if (open && closed && trimmed.length >= open[0].length + 3) {
+			const inner = trimmed.slice(open[0].length).replace(/\n?`{3,}\s*$/, '');
+			question.options[i] = inner;
+		} else {
+			question.options[i] = '```\n' + raw + '\n```';
+		}
+	}
 
 	type PartType = MultiPartQuestion['type'];
 	const partTypes: [PartType, string][] = [
@@ -372,7 +412,21 @@
 	</div>
 
 	<span class="label">{question.type === 'slide' ? 'Dia címe' : 'Kérdés szövege'}</span>
-	<textarea class="input min-h-20" rows="2" placeholder={question.type === 'slide' ? 'Írd ide a dia címét...' : 'Írd ide a kérdést...'} bind:value={question.question_text}></textarea>
+	<textarea
+		bind:this={questionTextarea}
+		class="input min-h-20"
+		rows="2"
+		placeholder={question.type === 'slide' ? 'Írd ide a dia címét...' : 'Írd ide a kérdést...'}
+		bind:value={question.question_text}
+	></textarea>
+	<div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+		<p class="text-xs text-slate-500">
+			Kódrészlet a kérdésbe vagy a válaszokba: tedd <code class="rich-inline">```</code> és <code class="rich-inline">```</code> közé, vagy jelöld ki a szöveget és nyomd meg a gombot. A HTML nem fut le, szövegként jelenik meg.
+		</p>
+		<button type="button" class="btn-secondary !min-h-9 !shrink-0 !px-2.5 !py-1 !text-xs" onclick={insertQuestionCode}>
+			<Code2 size={14} /> Kód beszúrása
+		</button>
+	</div>
 
 	{#if question.type === 'slide'}
 		<div class="mt-3">
@@ -399,7 +453,26 @@
 				onchange={(url) => (question.media_url = url)}
 				kind={question.type === 'slide' ? 'any' : 'image'}
 				label={question.type === 'slide' ? 'Kép vagy videó feltöltése' : 'Kép feltöltése'}
+				fit={normalizeMediaStyle(question.metadata.media_style)}
 			/>
+			{#if question.media_url && !/\.(webm|mp4|mov|ogv)(\?.*)?$/i.test(question.media_url) && !question.media_url.includes('/video/')}
+				<div class="mt-3">
+					<label class="label" for={`media-style-${index}`}>Kép megjelenítése</label>
+					<select
+						id={`media-style-${index}`}
+						class="input"
+						value={normalizeMediaStyle(question.metadata.media_style)}
+						onchange={(e) => (question.metadata.media_style = e.currentTarget.value)}
+					>
+						{#each MEDIA_STYLES as opt (opt.value)}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</select>
+					<p class="mt-1 text-xs text-slate-500">
+						{MEDIA_STYLES.find((o) => o.value === normalizeMediaStyle(question.metadata.media_style))?.hint ?? ''}
+					</p>
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -440,11 +513,22 @@
 							<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500">{i + 1}</span>
 						{/if}
 
-						<input
-							class="input min-w-0 flex-1 {question.type !== 'poll' && !optionWrong(i) ? '!border-emerald-400 !bg-emerald-50/50' : ''}"
-							placeholder="Válaszopció"
+<textarea
+							class="input !h-auto min-w-0 flex-1 resize-y !py-2.5 [field-sizing:content] {question.type !== 'poll' && !optionWrong(i) ? '!border-emerald-400 !bg-emerald-50/50' : ''}"
+							rows="1"
+							placeholder={question.type === 'hot_text' ? 'Szövegrész' : 'Válaszopció'}
 							bind:value={question.options[i]}
-						/>
+						></textarea>
+
+						<button
+							type="button"
+							class="btn-ghost !shrink-0 !px-2"
+							onclick={() => toggleOptionCode(i)}
+							aria-label={`${i + 1}. opció kódként jelenik meg`}
+							title="Kódként jelenik meg"
+						>
+							<Code2 size={16} />
+						</button>
 
 						<button
 							type="button"
@@ -546,7 +630,12 @@
 				{#each question.options as _, i}
 					<div class="flex flex-wrap items-center gap-2">
 						<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{i + 1}</span>
-						<input class="input min-w-0 flex-1 basis-28" placeholder="Elem szövege" bind:value={question.options[i]} />
+						<textarea
+							class="input !h-auto min-w-0 flex-1 basis-28 resize-y !py-2.5 [field-sizing:content]"
+							rows="1"
+							placeholder="Elem szövege"
+							bind:value={question.options[i]}
+						></textarea>
 						<div class="flex shrink-0 items-center gap-0.5">
 							<button type="button" class="btn-ghost !px-2" disabled={i === 0} onclick={() => moveReorderItem(i, -1)} aria-label="Feljebb">
 								<ArrowUp size={16} />
@@ -905,7 +994,12 @@
 							<X size={16} />
 						</button>
 					</div>
-					<input class="input mt-2" placeholder="A rész kérdése" bind:value={part.question_text} />
+					<textarea
+						class="input !h-auto mt-2 resize-y !py-2.5 [field-sizing:content]"
+						rows="1"
+						placeholder="A rész kérdése"
+						bind:value={part.question_text}
+					></textarea>
 					{#if part.type === 'multiple_choice' || part.type === 'multiple_select' || part.type === 'true_false'}
 						<div class="mt-2 space-y-2">
 							<ListInput
@@ -991,7 +1085,12 @@
 	{#if question.type !== 'slide' && question.type !== 'discussion_board'}
 		<div class="mt-3">
 			<span class="label">Válaszmagyarázat (opcionális)</span>
-			<input class="input" placeholder="Miért ez a helyes válasz?" bind:value={question.explanation} />
+			<textarea
+				class="input !h-auto resize-y !py-2.5 [field-sizing:content]"
+				rows="1"
+				placeholder="Miért ez a helyes válasz? (kód: ``` és ``` közé)"
+				bind:value={question.explanation}
+			></textarea>
 		</div>
 	{/if}
 </div>

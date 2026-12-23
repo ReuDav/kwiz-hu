@@ -46,7 +46,7 @@
 					<span class="logo-word text-[1.7rem] leading-none">kwiz<span class="logo-accent">.hu</span></span>
 				</a>
 
-				<nav class="flex min-w-0 items-center gap-0.5 sm:gap-1">
+				<nav class="site-nav flex min-w-0 items-center gap-0.5 sm:gap-1">
 					<a href="/join" class="btn-ghost !px-2 sm:!px-3" aria-label="Csatlakozás">
 						<DoorOpen size={18} />
 						<span class="hidden lg:inline">Csatlakozás</span>

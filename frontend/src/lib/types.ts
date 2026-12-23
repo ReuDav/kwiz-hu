@@ -183,6 +183,7 @@ export interface Session {
 		game_style: GameStyle;
 		show_correct_after: boolean;
 		powerups: boolean;
+		own_class?: boolean;
 	};
 	expires_at: string | null;
 	created_at: string | null;
@@ -190,10 +191,28 @@ export interface Session {
 	participant_count?: number;
 }
 
+export interface GroupMember {
+	id?: number;
+	name: string;
+	email: string;
+}
+
+export interface ParticipantGroup {
+	id: number;
+	name: string;
+	member_count: number;
+	members: GroupMember[];
+	created_at?: string | null;
+	updated_at?: string | null;
+}
+
 export interface HostParticipant {
 	id: number;
 	nickname: string;
 	avatar: string;
+	class_grade?: string | null;
+	class_track?: string | null;
+	class_label?: string;
 	score: number;
 	streak: number;
 	current_question_index: number;
@@ -204,6 +223,15 @@ export interface HostParticipant {
 	last_seen_at: string | null;
 }
 
+export interface ParticipantViolation {
+	id: number;
+	participant_id: number;
+	nickname: string;
+	avatar: string;
+	kind: string;
+	occurred_at: string | null;
+}
+
 export interface HostState {
 	session: Session;
 	quiz: {
@@ -212,6 +240,7 @@ export interface HostState {
 		questions: Question[];
 	};
 	participants: HostParticipant[];
+	violations?: ParticipantViolation[];
 	stats: {
 		question_index: number;
 		answered: number;
@@ -239,6 +268,7 @@ export interface PlayerQuestion {
 	my_points: number | null;
 	hidden_options: number[];
 	double_points: boolean;
+	active_power?: string | null;
 	paused: boolean;
 	revealed: boolean;
 	correct_answers?: (number | string)[];
@@ -275,6 +305,32 @@ export interface ReviewItem {
 	my_time_ms: number | null;
 }
 
+export interface BonusNotice {
+	id: string;
+	kind: 'hit' | 'blocked' | 'bounced' | string;
+	from: string;
+	amount: number;
+	at?: number;
+}
+
+export interface BonusState {
+	progress: number;
+	choices: number;
+	strikes: number;
+	shield: number;
+	notice: BonusNotice | null;
+	powers: string[];
+}
+
+export interface BonusPlayer {
+	id: number;
+	rank: number;
+	nickname: string;
+	avatar: string;
+	score: number;
+	is_me: boolean;
+}
+
 export interface PlayState {
 	participant: {
 		id: number;
@@ -283,6 +339,7 @@ export interface PlayState {
 		score: number;
 		streak: number;
 		powerups: string[];
+		bonus: BonusState;
 		current_question_index: number;
 	};
 	session: {
@@ -303,6 +360,7 @@ export interface PlayState {
 	quiz: { id: number; title: string };
 	question: PlayerQuestion | null;
 	leaderboard: LeaderboardEntry[];
+	players: BonusPlayer[];
 	rank: number;
 	total_participants: number;
 	review: ReviewItem[] | null;
@@ -319,12 +377,15 @@ export interface AnswerFeedback {
 	explanation: string | null;
 	points_earned: number;
 	double_points_applied?: boolean;
+	applied_power?: string | null;
 	score: number;
 	streak: number;
 	rank: number;
 	total_participants: number;
 	powerups: string[];
 	powerups_gained: string[];
+	bonus?: BonusState;
+	bonus_awarded?: boolean;
 	finished_all_questions: boolean;
 	poll_counts?: Record<string, number> | null;
 	poll_total?: number;
@@ -356,12 +417,15 @@ export interface ReportPlayer {
 	rank: number;
 	nickname: string;
 	avatar: string;
+	class_grade?: string | null;
+	class_track?: string | null;
+	class_label?: string;
 	score: number;
 	answered: number;
 	correct: number;
 	scored: number;
 	accuracy: number;
-	avg_time_ms: number;
+	avg_time_ms: number | null;
 	cells: Record<string, ReportCell | null>;
 }
 
@@ -409,6 +473,17 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 };
 
 export const POWERUP_LABELS: Record<string, string> = {
+	double_points: '2× pont',
 	fifty_fifty: '50-50 felező',
-	double_points: '2x pont'
+	time_freeze: 'Időfagyasztó',
+	supersonic: 'Szuperhang',
+	gift: 'Ajándék'
+};
+
+export const POWERUP_DESCRIPTIONS: Record<string, string> = {
+	double_points: 'A következő helyes válasz kétszeres pontot ér.',
+	fifty_fifty: 'Két rossz válasz eltűnik a kérdésből.',
+	time_freeze: '+15 másodperc a kérdésre.',
+	supersonic: 'Ha 8 mp-en belül válaszolsz, 1,5× pont.',
+	gift: '+300 pont egy általad választott játékosnak.'
 };

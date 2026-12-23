@@ -91,7 +91,16 @@ function sse_session_base(PDO $db, int $sessionId): string
     $stmt->execute([$sessionId]);
     $likes = $stmt->fetch(PDO::FETCH_NUM) ?: [];
 
-    return sha1(implode('|', array_map('strval', array_merge($session, $participants, $responses, $posts, $comments, $likes))));
+    $violations = [];
+    try {
+        $stmt = $db->prepare('SELECT COUNT(*), COALESCE(MAX(id),0), COALESCE(SUM(participant_id),0) FROM participant_violations WHERE session_id = ?');
+        $stmt->execute([$sessionId]);
+        $violations = $stmt->fetch(PDO::FETCH_NUM) ?: [];
+    } catch (Throwable $e) {
+        $violations = [];
+    }
+
+    return sha1(implode('|', array_map('strval', array_merge($session, $participants, $responses, $posts, $comments, $likes, $violations))));
 }
 
 /** Játékos saját állapotának ujjlenyomata (power-up használat, saját időzítő, sorozat stb.). */

@@ -11,7 +11,22 @@ if (!defined('WAYGROUND')) {
  */
 final class Game
 {
-    public const POWERUPS = ['fifty_fifty', 'double_points'];
+    /** Szuper képességek: a játék elején minden játékos 3 véletlenszerűt kap. */
+    public const POWERUPS = ['double_points', 'fifty_fifty', 'time_freeze', 'supersonic', 'gift'];
+    public const POWER_COUNT = 3;
+
+    /** Szuper képesség értékei. */
+    public const POWER_GIFT_POINTS = 300;
+    public const POWER_TIME_FREEZE_MS = 15000;
+    public const POWER_SUPERSONIC_WINDOW_MS = 8000;
+    public const POWER_SUPERSONIC_MULTIPLIER = 1.5;
+
+    /** Strike / shield bónusz értékei. */
+    public const BONUS_STRIKE_COST = 500;
+    public const BONUS_SUPER_STRIKE_COST = 250;
+    public const BONUS_SUPER_STRIKE_TARGETS = 3;
+    public const BONUS_BOUNCE_COST = 500;
+    public const BONUS_BOUNCE_REWARD = 250;
 
     /** Maximum feltölthető média (base64 data URL) hossza bájtban. */
     public const MEDIA_MAX_BYTES = 1200000;
@@ -40,9 +55,168 @@ final class Game
         }
         $settings = json_decode((string) ($row['settings_json'] ?? '{}'), true);
         $row['settings'] = is_array($settings) ? $settings : [];
-        $powerups = json_decode((string) ($row['powerups_json'] ?? '[]'), true);
-        $row['powerups'] = is_array($powerups) ? array_values($powerups) : [];
+        // A powerups_json a strike/shield bónusz és a szuper képességek állapotát tárolja (objektum).
+        $row['bonus'] = self::bonusStateFromRow($row);
+        // Ha még nincs beállítva, 3 véletlenszerű szuper képességet kap a játékos.
+        if ($row['bonus']['powers'] === null) {
+            $row['bonus']['powers'] = self::powerupsEnabled($row['settings']) ? self::randomPowers() : [];
+            if ((string) ($row['status'] ?? '') !== 'finished') {
+                $db->prepare('UPDATE participants SET powerups_json = ? WHERE id = ?')
+                    ->execute([self::bonusStateJson($row['bonus']), (int) $row['id']]);
+            }
+        }
+        $row['powerups'] = [];
         return $row;
+    }
+
+    /**
+     * Bónusz állapot alapértékei.
+     *
+     * @return array{progress:int, choices:int, strikes:int, shield:int, notice: array<string, mixed>|null, powers: list<string>|null}
+     */
+    public static function defaultBonusState(): array
+    {
+        return ['progress' => 0, 'choices' => 0, 'strikes' => 0, 'shield' => 0, 'notice' => null, 'powers' => null];
+    }
+
+    /**
+     * 3 véletlenszerű, különböző szuper képesség.
+     *
+     * @return list<string>
+     */
+    public static function randomPowers(): array
+    {
+        $pool = self::POWERUPS;
+        shuffle($pool);
+        return array_slice($pool, 0, min(self::POWER_COUNT, count($pool)));
+    }
+
+    /**
+     * Bónusz állapot beolvasása a résztvevő powerups_json mezőjéből.
+     * Régi (lista) formátum esetén üres állapot jön vissza.
+     *
+     * @param array<string, mixed> $row
+     * @return array{progress:int, choices:int, strikes:int, shield:int, notice: array<string, mixed>|null, powers: list<string>|null}
+     */
+    public static function bonusStateFromRow(array $row): array
+    {
+        $state = self::defaultBonusState();
+        $raw = $row['powerups_json'] ?? null;
+        if (!is_string($raw) || $raw === '') {
+            return $state;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data) || $data === [] || is_int(array_key_first($data))) {
+            return $state;
+        }
+        $state['progress'] = max(0, min(2, (int) ($data['progress'] ?? 0)));
+        $state['choices'] = max(0, min(9, (int) ($data['choices'] ?? 0)));
+        $state['strikes'] = max(0, min(3, (int) ($data['strikes'] ?? 0)));
+        $state['shield'] = max(0, min(2, (int) ($data['shield'] ?? 0)));
+        $notice = $data['notice'] ?? null;
+        if (is_array($notice) && isset($notice['kind'])) {
+            $state['notice'] = [
+                'id' => (string) ($notice['id'] ?? ''),
+                'kind' => (string) $notice['kind'],
+                'from' => (string) ($notice['from'] ?? ''),
+                'amount' => (int) ($notice['amount'] ?? 0),
+                'at' => (int) ($notice['at'] ?? 0),
+            ];
+        }
+        if (array_key_exists('powers', $data) && is_array($data['powers'])) {
+            $powers = [];
+            foreach ($data['powers'] as $pw) {
+                if (is_string($pw) && in_array($pw, self::POWERUPS, true) && !in_array($pw, $powers, true)) {
+                    $powers[] = $pw;
+                }
+                if (count($powers) >= self::POWER_COUNT) {
+                    break;
+                }
+            }
+            $state['powers'] = $powers;
+        }
+        return $state;
+    }
+
+    /**
+     * Bónusz állapot JSON-ként a powerups_json mezőbe.
+     *
+     * @param array<string, mixed> $state
+     */
+    public static function bonusStateJson(array $state): string
+    {
+        $json = json_encode([
+            'progress' => (int) ($state['progress'] ?? 0),
+            'choices' => (int) ($state['choices'] ?? 0),
+            'strikes' => (int) ($state['strikes'] ?? 0),
+            'shield' => (int) ($state['shield'] ?? 0),
+            'notice' => $state['notice'] ?? null,
+            'powers' => $state['powers'] === null ? null : array_values(array_filter((array) $state['powers'], 'is_string')),
+        ], JSON_UNESCAPED_UNICODE);
+        return $json === false ? '{}' : $json;
+    }
+
+    /**
+     * Minden résztvevő (ranglista és strike célpontválasztás).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function players(PDO $db, int $sessionId, ?int $selfParticipantId = null): array
+    {
+        $stmt = $db->prepare('SELECT id, nickname, avatar, score FROM participants WHERE session_id = ? AND is_kicked = 0 ORDER BY score DESC, id ASC');
+        $stmt->execute([$sessionId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $i => $row) {
+            $out[] = [
+                'id' => (int) $row['id'],
+                'rank' => $i + 1,
+                'nickname' => (string) $row['nickname'],
+                'avatar' => (string) $row['avatar'],
+                'score' => (int) $row['score'],
+                'is_me' => $selfParticipantId !== null && (int) $row['id'] === $selfParticipantId,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Egy strike vagy super strike találat kiszámítása a pajzs szabályai szerint.
+     * A hívó tranzakcióban, zárolt sorokkal hívja.
+     *
+     * @param array<string, mixed> $targetState célpont bónusz állapota (módosul: visszapattanó pajzs eltűnik)
+     * @return array{outcome:string, attacker_delta:int, target_delta:int, attacker_score:int, target_score:int}
+     */
+    public static function resolveStrike(int $attackerScore, int $targetScore, array &$targetState, int $damage): array
+    {
+        $shield = (int) ($targetState['shield'] ?? 0);
+        if ($shield >= 2) {
+            $newAttacker = max(0, $attackerScore - self::BONUS_BOUNCE_COST);
+            $targetState['shield'] = 0;
+            return [
+                'outcome' => 'bounced',
+                'attacker_delta' => $newAttacker - $attackerScore,
+                'target_delta' => self::BONUS_BOUNCE_REWARD,
+                'attacker_score' => $newAttacker,
+                'target_score' => $targetScore + self::BONUS_BOUNCE_REWARD,
+            ];
+        }
+        if ($shield === 1) {
+            return [
+                'outcome' => 'blocked',
+                'attacker_delta' => 0,
+                'target_delta' => 0,
+                'attacker_score' => $attackerScore,
+                'target_score' => $targetScore,
+            ];
+        }
+        $newTarget = max(0, $targetScore - $damage);
+        return [
+            'outcome' => 'hit',
+            'attacker_delta' => 0,
+            'target_delta' => $newTarget - $targetScore,
+            'attacker_score' => $attackerScore,
+            'target_score' => $newTarget,
+        ];
     }
 
     /**

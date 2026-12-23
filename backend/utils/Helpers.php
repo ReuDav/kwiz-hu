@@ -6,8 +6,14 @@ if (!defined('WAYGROUND')) {
     exit;
 }
 
-/** Elérhető avatar kulcsok (a frontend emojit rendel hozzájuk). */
-const AVATARS = ['fox', 'owl', 'panda', 'tiger', 'frog', 'cat', 'dog', 'lion', 'unicorn', 'robot', 'rocket', 'alien'];
+/** Alapértelmezett avatar kód (a frontend rajzolja ki a figurát). */
+const AVATAR_DEFAULT = 'v1-h1-t1-p1-g0-s1-n0-e0';
+
+/** Avatar kód ellenőrzése: v1-h1-t1-p1-g0-s1-n0-e0 minta. */
+function is_valid_avatar(string $code): bool
+{
+    return (bool) preg_match('/^v1-h[0-5]-t[1-5]-p[1-4]-g[0-3]-s[1-4]-n[0-3]-e[0-3]$/', $code);
+}
 
 /** UUID v4 generálás. */
 function uuid_v4(): string
@@ -101,6 +107,18 @@ function generate_join_code(PDO $db): string
         }
     }
     throw new RuntimeException('Nem sikerült egyedi belépőkódot generálni.');
+}
+
+/** Osztály felirat a résztvevő osztályából és tagozatából (pl. "9. E", "Esti I"). */
+function class_label(?string $grade, ?string $track): string
+{
+    $grade = trim((string) $grade);
+    if ($grade === '') {
+        return '';
+    }
+    $prefix = $grade === 'esti' ? 'Esti' : $grade . '.';
+    $track = trim((string) $track);
+    return $track !== '' ? $prefix . ' ' . $track : $prefix;
 }
 
 /** 5 jegyű kód; 70% eséllyel két szomszédos számjegye azonos a könnyebb beírás miatt. */

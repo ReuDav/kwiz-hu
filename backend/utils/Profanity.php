@@ -16,17 +16,17 @@ final class Profanity
 nigger nigga niggas niggaz niggah nigguh niglet niglets nignog nignogs nigra nigras coon coons
 coonass coontown porchmonkey porchmonkeys mooncricket mooncrickets spic spics spick spicks wetback
 wetbacks beaner beaners chinky gook gooks gooky gookie
-slanteye slanteyes zipperhead zipperheads kike kikes kikey yid yids yiddo wop wops dago dagos
-guinea guineas polack polacks polak kraut krauts honky honkies honkey
+slanteye slanteyes zipperhead zipperheads kike kikes kikey yid yids yiddo yiddos wop wops dago dagos
+guinea guineas polack polacks polak polaks kraut krauts honky honkies honkey
 cracka crackas peckerwood peckerwoods towelhead towelheads raghead ragheads sandnigger sandniggers
-sandnigga sandniggas paki pakis currymuncher jap japs japie redskin redskins injun injuns
-squaw squaws chingchong coolie coolies darkie darkies darky darkeys sambo sambos pickaninny
+sandnigga sandniggas paki pakis currymuncher jap japs japie japies redskin redskins injun injuns
+squaw squaws chingchong coolie coolies darkie darkies darky darkey darkeys sambo sambos pickaninny
 pickaninnies groid groids mudshark mudsharks uncletom abo abos boong
 boongs gyppo gyppos gyppie didicoy pikey pikeys zigeuner zigeuners dunecoon
 cameljockey yellowperil cholo cholos tacohead tacoheads tacobender burritobender
 beandip borderhopper borderjumper spearchucker spearchuckers jigaboo jigaboos jiggaboo jiggaboos
 whitepower whitePride racewar ethniccleansing siegheil heilhitler gasthejews
-hitlerwasright kkk klan klansman klansmen neonazi neonazis nazi nazis nazism hitler hitlers
+hitlerwasright kkk klan klans klansman klansmen neonazi neonazis nazi nazis nazism hitler hitlers
 hitlerite hitlerites fag fags faggot faggots fagged faggoty fagot fagots faggy dyke dykes bulldyke
 bulldykes tranny trannies shemale shemales queer queers poofter poofters battyboy
 battyboys sodomite sodomites homo homos lesbo lesbos dykey fudgepacker fudgepackers bumboy bumboys
@@ -42,39 +42,39 @@ assmonkeys assmunch assmuncher assmunchers asspirate asspirates assplay assplug 
 shittier shittiest shithead shitheads shitface shitfaces shitstain shitstains shitbag shitbags
 bullshit bullshits bullshitter bullshitters horseshit dogshit batshit dipshit dipshits chickenshit
 apeshit holyshit pieceofshit pieceofcrap sonofabitch sonofabitches sunovabitch sunovabitches bitch
-bitches bitchy bitching bitchass bitchface bitchtits bitcher bitchers bitchslap bitchslaps bastard
+bitches bitchy bitching bitchass bitchface bitchtit bitchtits bitcher bitchers bitchslap bitchslaps bastard
 bastards bastardly cunt cunts cunty cuntface cuntbag cuntbags cuntlick cuntlicker cuntlickers
 cunting twat twats twatface twatwaffle twathead pussy pussies pussylick pussylicker pussylickers
-pussylips pussyface pussyhole pussypass cock cocks cockhead cockheads cockface cockbite cocksucker
+pussylip pussylips pussyface pussyhole pussypass cock cocks cockhead cockheads cockface cockbite cocksucker
 cocksuckers cocksucking cocktease cockteaser cockwomble cockwombles dick dicks dickhead dickheads
 dickface dickfaces dickwad dickwads dickweed dickweeds dickhole dickholes dickbag dickbags prick
 pricks prickface bellend bellends knobhead knobheads knobend knobends wanker wankers wanking tosser
-tossers tosspot tosspots bugger buggers buggered bollocks bollocking shag shagging shagger shaggers
+tossers tosspot tosspots bugger buggers buggered bollock bollocks bollocking shag shags shagging shagger shaggers
 slut sluts slutty sluttish slutface sluttiness whore whores whoring whoredom whoreface whorebag
-manwhore manwhores skank skanks skanky skankface thot thots thotty jizz jizzed jizzing
-jizzface cum cumming cummer cumdump cumdumpster cumslut cumsluts cumshot cumshots cumbucket cumrag
+manwhore manwhores skank skanks skanky skankface thot thots thotty jizz jizzes jizzed jizzing
+jizzface cum cums cumming cummer cumdump cumdumpster cumslut cumsluts cumshot cumshots cumbucket cumrag
 bukkake creampie creampies blowjob blowjobs handjob handjobs footjob footjobs rimjob rimjobs titjob
 titjobs boobjob boobjobs deepthroat deepthroats masturbate masturbates masturbating masturbation
-masturbator masturbators dildo dildos vibrator vibrators buttplug buttplugs anal anus
+masturbator masturbators dildo dildos vibrator vibrators buttplug buttplugs anal anals anus
 anilingus orgasm orgasms orgasmic erection erections ejaculate ejaculates ejaculation ejaculating
-semen sperm precum porn porno pornhub pornographic pornographer pornographers pornstar pornstars xxx
+semen semens sperm sperms precum porn porns porno pornos pornhub pornographic pornographer pornographers pornstar pornstars xxx
 xxxx xxxxx rape raped rapes raping rapist rapists raper rapers rapefantasy rapetoy pedo pedos
 pedophile pedophiles pedophilia pedophilic molestor molestors molester molesters molest molests
 molesting incest incestuous nympho nymphos nymphomaniac nymphomaniacs nymphomania lolita lolitas
-loli lolicon shotacon hentai hentais rule34 bdsm bondage dominatrix sadist sadists sadomasochist
+loli lolis lolicon shotacon hentai hentais rule34 bdsm bondage dominatrix sadist sadists sadomasochist
 sadomasochism masochist masochists fetish fetishes footfetish sissy sissies sissification sissyboy
-boobs boob boobies boobface tits titties titty titfuck titfucker nipple nipples areola areolas
-clitoris clit clits clitty clitface labia vagina vaginas vajayjay cooch coochie penis penises penile
-phallus testicle testicles scrotum ballsack ballbag taint gooch sext sexting sexted sexts sexchat
+boobs boob boobies booby boobface tits tit titties titty titfuck titfucker nipple nipples areola areolas
+clitoris clit clits clitty clitface labia vagina vaginas vajayjay cooch cooches coochie penis penises penile
+phallus testicle testicles scrotum ballsack ballbag taint taints gooch gooches sext sexting sexted sexts sexchat
 sexcam sexvideo sexvideos sexporn sexyporn hotsex hardcoreporn milf milfs gilf gilfs dilf dilfs
-jailbait jailbaits twink twinks bbc bigblackcock bigblackdick bigdick bigtits bigboobs
+jailbait jailbaits twink twinks bbc bigblackcock bigblackdick bigdick bigtits bigtit bigboobs bigboob
 bigcock bigass fatass fatasses lardass lardasses asscheek asscheeks assclap assclapping buttsex
 butthead buttheads buttface buttfaces buttfuck buttfucker buttmunch shitsex shitfuck fucksex sexfuck
 sextoy sexdoll sexdolls reversecowgirl doggystyle retard retards retarded retarding retardation tard
-tards tardo tardos mongoloid mongoloids mong mongol mongo mongos spastic spastics spaz spazz spazzy
+tards tardo tardos mongoloid mongoloids mong mongs mongol mongo mongos spastic spastics spaz spazz spazzes spazzy
 spazzing cripple cripples crippled midget midgets imbecile imbeciles imbecilic idiot idiots idiotic
 moron morons moronic dumbhead dumbheads stupid stupidest stupidity dumbest loser losers looser
-loosers scumbag scumbags scum trash trashy trashbag trashface vermin degenerate degenerates
+loosers scumbag scumbags scum scums trash trashes trashy trashbag trashface vermin degenerate degenerates
 degeneracy pervert perverts perverted perv pervs pervy freak freaks freaky weirdo weirdos psycho
 psychos psychopath psychopaths psychopathic schizo schizos maniac maniacs maniacal creep creeps
 creepy creeper terrorist terrorists terrorism isis alqaeda taliban jihadist jihadists suicidebomber
@@ -89,7 +89,7 @@ scrotes oldbag hag hags battleaxe kysfuck fuk fukk fukker fuka fukin fuking biat
 fuckyou fuckoff fuckall fuckstick fuckstain fucknugget fucknuggets shitlord shitbird shitcake
 shitstorm whorehouse whorehouses whoreslut rapeyou rapetrain rapeface rapewhore naziskin naziskins
 nazilover naziswine kysbitch kysyouslut killurself gofuckyourself slutbag slutbags slutbucket
-sluthole slutwad cuntwaffle cuntstruck asshammer assmaster pissflaps pisswizard shitshow damn damned
+sluthole slutwad cuntwaffle cuntstruck asshammer assmaster pissflap pissflaps pisswizard shitshow damn damns damned
 crap crappy craps piss pissed pisses pissing pissface pisshead pissoff shutup shutyourmouth
 WORDS;
 

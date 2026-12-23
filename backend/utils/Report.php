@@ -53,7 +53,7 @@ final class Report
                     $cells['q' . $qid] = null;
                     continue;
                 }
-                				$isCorrect = $r['is_correct'] === null ? null : ((int) $r['is_correct'] === 1);
+                $isCorrect = $r['is_correct'] === null ? null : ((int) $r['is_correct'] === 1);
                 $cells['q' . $qid] = [
                     'selected' => json_decode((string) $r['selected_answer_json'], true),
                     'is_correct' => $isCorrect,
@@ -63,7 +63,7 @@ final class Report
                 $qStats[$qid]['answered']++;
                 $answered++;
                 $totalTime += (int) $r['response_time_ms'];
-                				if ($isCorrect !== null) {
+                if ($isCorrect !== null) {
                     $scored++;
                     $qStats[$qid]['scored']++;
                     if ($isCorrect === true) {
@@ -78,12 +78,15 @@ final class Report
                 'rank' => $index + 1,
                 'nickname' => (string) $pr['nickname'],
                 'avatar' => (string) $pr['avatar'],
+                'class_grade' => isset($pr['class_grade']) && $pr['class_grade'] !== null && $pr['class_grade'] !== '' ? (string) $pr['class_grade'] : null,
+                'class_track' => isset($pr['class_track']) && $pr['class_track'] !== null && $pr['class_track'] !== '' ? (string) $pr['class_track'] : null,
+                'class_label' => class_label(isset($pr['class_grade']) ? (string) $pr['class_grade'] : null, isset($pr['class_track']) ? (string) $pr['class_track'] : null),
                 'score' => (int) $pr['score'],
                 'answered' => $answered,
                 'correct' => $correct,
                 'scored' => $scored,
                 'accuracy' => $scored > 0 ? (int) round($correct / $scored * 100) : 0,
-                'avg_time_ms' => $answered > 0 ? (int) round($totalTime / $answered) : 0,
+                'avg_time_ms' => $answered > 0 ? (int) round($totalTime / $answered) : null,
                 'cells' => $cells,
             ];
         }

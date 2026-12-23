@@ -1,13 +1,18 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, apiUpload, ApiError, SSE_BASE } from '$lib/api';
 	import { getParticipantToken, clearParticipantToken } from '$lib/participant';
-	import { avatarEmoji } from '$lib/avatars';
+	import PlayerAvatar from '$components/PlayerAvatar.svelte';
+	import PowerBar from '$components/PowerBar.svelte';
+	import QuestionLoader from '$components/QuestionLoader.svelte';
 	import StartCountdown from '$components/StartCountdown.svelte';
-	import type { AnswerFeedback, AnswerValue, DiscussionBoard, MultiPartQuestion, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
-	import { POWERUP_LABELS } from '$lib/types';
+	import RichText from '$components/RichText.svelte';
+	import QuestionImage from '$components/QuestionImage.svelte';
+	import { POWERUP_LABELS, POWERUP_DESCRIPTIONS } from '$lib/types';
+	import type { AnswerFeedback, AnswerValue, BonusNotice, BonusState, DiscussionBoard, MultiPartQuestion, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
+	import BonusBar from '$components/BonusBar.svelte';
 	import { isManualType, isOptionType, isRevealableType } from '$lib/questions';
 	import {
 		LoaderCircle,
@@ -27,7 +32,12 @@
 		Video,
 		Eraser,
 		ThumbsUp,
-		MessageCircle
+		MessageCircle,
+		Shield,
+		ShieldCheck,
+		Gift,
+		ShieldAlert,
+		RotateCcw
 	} from 'lucide-svelte';
 
 	const sessionId = page.params.sessionId ?? '';
@@ -92,11 +102,22 @@
 	let mpMulti = $state<number[][]>([]);
 	let mpText = $state<string[]>([]);
 
-	// Power-upok
+	// Bónuszok (strike / pajzs) és a régi 50-50 állapot
 	let hiddenOptions = $state<number[]>([]);
 	let doubleActive = $state(false);
-	let powerupBusy = $state(false);
-	let powerupError = $state('');
+	let bonusBusy = $state(false);
+	let bonusError = $state('');
+	let bonusResult = $state<{ title: string; lines: string[] } | null>(null);
+	let noticeSeen = '';
+	let noticeToast = $state<BonusNotice | null>(null);
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// Szuper képességek és a következő kérdésre váró töltő képernyő
+	let powerBusy = $state(false);
+	let powerError = $state('');
+	let powerMessage = $state('');
+	let powerTimer: ReturnType<typeof setTimeout> | undefined;
+	let waitingNext = $state(false);
 
 	// Időzítő
 	let now = $state(Date.now());
@@ -111,31 +132,80 @@
 	let tickTimer: ReturnType<typeof setInterval> | undefined;
 	let destroyed = false;
 
+	// Teljes képernyő és vizsgálat elleni védelem
+	let playRoot: HTMLDivElement | null = $state(null);
+	let guardKind = $state<'fullscreen_exit' | 'devtools' | 'need_fullscreen' | null>(null);
+	let guardFrozenRemaining = $state(0);
+	let guardReported = false;
+	let guardWasBlocked = false;
+	let guardHeartbeat: ReturnType<typeof setInterval> | undefined;
+	let guardObserver: MutationObserver | null = null;
+	let guardStyleEl: HTMLStyleElement | null = null;
+	const fsSupported = typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function';
+	const GUARD_STYLE_ID = 'kwiz-player-guard';
+	const GUARD_CSS =
+		'.play-root, .play-root * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } .play-root input, .play-root textarea { -webkit-user-select: text !important; user-select: text !important; } .play-root img { -webkit-user-drag: none; }';
+
 	// Valós idejű frissítés SSE-vel, lassított polling biztonsági hálóval
 	let sse: EventSource | null = null;
 	let sseConnected = $state(false);
 	let refreshScheduled = false;
 
 	const question = $derived(game?.question ?? null);
-	const remainingMs = $derived(paused ? pausedRemainingMs : Math.max(0, deadline - now));
+	const baseRemainingMs = $derived(paused ? pausedRemainingMs : Math.max(0, deadline - now));
+	const remainingMs = $derived(guardKind !== null ? guardFrozenRemaining : baseRemainingMs);
+
+	// Szabályszegéskor a játékos időzítője megáll, amíg vissza nem tér a teljes képernyőbe.
+	$effect(() => {
+		const blocked = guardKind !== null;
+		if (blocked && !guardWasBlocked) {
+			guardFrozenRemaining = untrack(() => baseRemainingMs);
+		}
+		guardWasBlocked = blocked;
+	});
 	const remainingSec = $derived(Math.ceil(remainingMs / 1000));
 	const isHostPaced = $derived(
 		game ? game.session.mode === 'live' && game.session.pace_type === 'instructor' : false
 	);
 	const completed = $derived(game !== null && game.review !== null);
-	const powerupUsedOnQuestion = $derived(doubleActive || hiddenOptions.length > 0);
-	const usablePowerups = $derived(
-		!question || !game
-			? []
-			: game.participant.powerups.filter(
-					(pu) =>
-						pu !== 'fifty_fifty' ||
-						question.type === 'multiple_choice' ||
-						question.type === 'multiple_select'
-				)
+	const bonusEnabled = $derived(game?.session.powerups_enabled ?? false);
+	const myBonus = $derived(
+		game?.participant.bonus ?? ({ progress: 0, choices: 0, strikes: 0, shield: 0, notice: null, powers: [] } as BonusState)
 	);
+	const bonusFilled = $derived(myBonus.choices > 0 ? 3 : myBonus.progress);
+	const myPowers = $derived<string[]>(Array.isArray(myBonus.powers) ? myBonus.powers : []);
+	const activePower = $derived<string | null>(question?.active_power ?? (question?.double_points ? 'double_points' : null));
+	const canUseQuestionPower = $derived(
+		game !== null &&
+			game.session.status === 'active' &&
+			question !== null &&
+			!question.already_answered &&
+			!question.revealed &&
+			!paused &&
+			!submitting &&
+			question.type !== 'slide' &&
+			question.type !== 'discussion_board' &&
+			question.type !== 'poll' &&
+			!isManualType(question.type)
+	);
+	const canGift = $derived(game !== null && game.session.status === 'active');
+
+	// Értesítés, ha a játékost megtámadták (a szerver legutóbbi bónusz eseménye).
+	$effect(() => {
+		const n = game?.participant.bonus?.notice ?? null;
+		if (!n || !n.id || n.id === noticeSeen) return;
+		noticeSeen = n.id;
+		const serverNow = game?.server_time ? Date.parse(game.server_time) : Date.now();
+		if (n.at && serverNow - n.at > 30000) return;
+		noticeToast = n;
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => {
+			noticeToast = null;
+		}, 8000);
+	});
 
 	onMount(async () => {
+		installGuard();
 		const t = getParticipantToken(sessionId);
 		if (!t) {
 			fatal = 'Ehhez a játékhoz nincs mentett belépésed. Csatlakozz az 5 jegyű kóddal!';
@@ -145,6 +215,7 @@
 		token = t;
 		await load(true);
 		loading = false;
+		evaluateGuard();
 		if (!fatal) {
 			connectSse();
 			schedulePoll();
@@ -159,6 +230,8 @@
 		if (pollTimer) clearTimeout(pollTimer);
 		if (tickTimer) clearInterval(tickTimer);
 		if (recordTimer) clearInterval(recordTimer);
+		if (noticeTimer) clearTimeout(noticeTimer);
+		if (powerTimer) clearTimeout(powerTimer);
 		try {
 			stopRecording();
 		} catch {
@@ -171,6 +244,21 @@
 		}
 		sse?.close();
 		sse = null;
+		document.removeEventListener('fullscreenchange', onFsChange);
+		document.removeEventListener('contextmenu', onGuardContextMenu, true);
+		document.removeEventListener('keydown', onGuardKeydown, true);
+		document.removeEventListener('selectstart', onGuardSelectStart, true);
+		document.removeEventListener('dragstart', onGuardDragStart, true);
+		document.removeEventListener('resize', evaluateGuard);
+		if (guardHeartbeat) clearInterval(guardHeartbeat);
+		guardHeartbeat = undefined;
+		guardObserver?.disconnect();
+		guardObserver = null;
+		guardStyleEl?.remove();
+		guardStyleEl = null;
+		if (typeof document !== 'undefined' && document.fullscreenElement && document.exitFullscreen) {
+			void document.exitFullscreen().catch(() => {});
+		}
 	});
 
 	function stopTimers() {
@@ -277,6 +365,171 @@
 		};
 	}
 
+	function guardDevtoolsOpen(): boolean {
+		const dw = window.outerWidth - window.innerWidth;
+		const dh = window.outerHeight - window.innerHeight;
+		return dw > 160 || dh > 200;
+	}
+
+	async function reportGuardViolation(kind: 'fullscreen_exit' | 'devtools') {
+		if (!token) return;
+		try {
+			await api('/play/violation.php', {
+				method: 'POST',
+				body: { token, kind, occurred_at: new Date().toISOString() }
+			});
+		} catch {
+			// nem blokkoló: a tiltás és a figyelmeztetés ettől még él
+		}
+	}
+
+	function evaluateGuard() {
+		if (typeof document === 'undefined') return;
+		if (!fsSupported) {
+			guardKind = null;
+			return;
+		}
+		if (fatal || !game || game.session.status === 'finished') {
+			guardKind = null;
+			guardReported = false;
+			return;
+		}
+		const inFs = !!document.fullscreenElement;
+		const active = game.session.status === 'active';
+		if (!inFs) {
+			if (active) {
+				if (guardKind !== 'fullscreen_exit') {
+					guardKind = 'fullscreen_exit';
+					guardReported = false;
+				}
+				if (!guardReported) {
+					guardReported = true;
+					void reportGuardViolation('fullscreen_exit');
+				}
+			} else if (guardKind !== 'need_fullscreen') {
+				guardKind = 'need_fullscreen';
+				guardReported = false;
+			}
+			return;
+		}
+		if (active && guardDevtoolsOpen()) {
+			if (guardKind !== 'devtools') {
+				guardKind = 'devtools';
+				guardReported = false;
+			}
+			if (!guardReported) {
+				guardReported = true;
+				void reportGuardViolation('devtools');
+			}
+			return;
+		}
+		if (guardKind === 'devtools' || guardKind === 'need_fullscreen' || guardKind === 'fullscreen_exit') {
+			guardKind = null;
+			guardReported = false;
+		}
+	}
+
+	async function enterGuardFullscreen() {
+		if (!fsSupported) {
+			guardKind = null;
+			return;
+		}
+		try {
+			if (!document.fullscreenElement) {
+				await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+			}
+		} catch {
+			// a böngésző megtagadta; az overlay marad
+		}
+		evaluateGuard();
+	}
+
+	function onGuardContextMenu(e: Event) {
+		e.preventDefault();
+	}
+
+	function onGuardKeydown(e: KeyboardEvent) {
+		const key = e.key.toLowerCase();
+		const ctrl = e.ctrlKey || e.metaKey;
+		const blocked =
+			e.key === 'F12' ||
+			(ctrl && e.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+			(ctrl && key === 'u') ||
+			(ctrl && key === 's') ||
+			(e.key === 'Escape' && document.fullscreenElement !== null);
+		if (blocked) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+	}
+
+	function onGuardSelectStart(e: Event) {
+		const t = e.target as HTMLElement | null;
+		if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+		e.preventDefault();
+	}
+
+	function onGuardDragStart(e: Event) {
+		if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+		e.preventDefault();
+	}
+
+	function onFsChange() {
+		evaluateGuard();
+	}
+
+	function applySelectGuard() {
+		const root = playRoot;
+		if (root) {
+			if (root.style.getPropertyValue('user-select') !== 'none') {
+				root.style.setProperty('-webkit-user-select', 'none', 'important');
+				root.style.setProperty('user-select', 'none', 'important');
+			}
+			if (root.style.getPropertyValue('-webkit-touch-callout') !== 'none') {
+				root.style.setProperty('-webkit-touch-callout', 'none', 'important');
+			}
+			for (const el of root.querySelectorAll<HTMLElement>('h2, .rich-text, .rich-pre, .rich-inline, .qmedia, .select-guard, img')) {
+				if (el.style.getPropertyValue('user-select') !== 'none') {
+					el.style.setProperty('user-select', 'none', 'important');
+					el.style.setProperty('-webkit-user-select', 'none', 'important');
+				}
+			}
+		}
+		let styleEl = document.getElementById(GUARD_STYLE_ID) as HTMLStyleElement | null;
+		if (!styleEl) {
+			styleEl = document.createElement('style');
+			styleEl.id = GUARD_STYLE_ID;
+			document.head.appendChild(styleEl);
+		}
+		if (styleEl.textContent !== GUARD_CSS) styleEl.textContent = GUARD_CSS;
+		guardStyleEl = styleEl;
+	}
+
+	function installGuard() {
+		applySelectGuard();
+		evaluateGuard();
+		document.addEventListener('fullscreenchange', onFsChange);
+		document.addEventListener('contextmenu', onGuardContextMenu, true);
+		document.addEventListener('keydown', onGuardKeydown, true);
+		document.addEventListener('selectstart', onGuardSelectStart, true);
+		document.addEventListener('dragstart', onGuardDragStart, true);
+		document.addEventListener('resize', evaluateGuard);
+		if (typeof MutationObserver !== 'undefined') {
+			guardObserver = new MutationObserver(() => {
+				applySelectGuard();
+			});
+			guardObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+			if (playRoot) {
+				guardObserver.observe(playRoot, { attributes: true, attributeFilter: ['style', 'class'] });
+			}
+		}
+		// Ha a CSS-ből törlik a szabályt, fél másodpercen belül visszakerül.
+		guardHeartbeat = setInterval(() => {
+			applySelectGuard();
+			evaluateGuard();
+		}, 500);
+	}
+
 	async function load(armParam: boolean) {
 		if (destroyed || !token) return;
 		try {
@@ -299,6 +552,7 @@
 		const hostPaced = data.session.mode === 'live' && data.session.pace_type === 'instructor';
 		const q = data.question;
 		game = data;
+		evaluateGuard();
 
 		// Indításkori 3-2-1 visszaszámlálás: a kérdés kezdete a jövőben van.
 		if (q && q.id !== countdownShownFor && !q.already_answered && data.session.status === 'active' && q.started_at) {
@@ -365,6 +619,7 @@
 			currentQuestionId = q.id;
 			resetAnswerUi(q);
 			answerError = '';
+			powerError = '';
 			timedOutFor = null;
 			now = Date.now();
 			deadline = now + q.remaining_ms;
@@ -426,6 +681,10 @@
 		mpSingle = parts.map((p, i) => (p.type === 'multiple_choice' || p.type === 'true_false') && typeof mpAns[i] === 'number' ? (mpAns[i] as number) : -1);
 		mpMulti = parts.map((p, i) => p.type === 'multiple_select' && Array.isArray(mpAns[i]) ? [...(mpAns[i] as number[])] : []);
 		mpText = parts.map((p, i) => (p.type === 'fill_in_the_blank' || p.type === 'math_response') && typeof mpAns[i] === 'string' ? (mpAns[i] as string) : '');
+		bonusResult = null;
+		bonusError = '';
+		powerError = '';
+		powerMessage = '';
 	}
 
 	// Időtúllépés kezelése: automatikus beküldés válasz nélkül
@@ -435,6 +694,7 @@
 		if (q.type === 'slide' || q.type === 'discussion_board') return;
 		if (q.already_answered) return;
 		if (paused || q.revealed) return;
+		if (guardKind !== null) return;
 		// Csak a ténylegesen betöltött, aktív időzítővel rendelkező kérdésre fusson le
 		if (currentQuestionId !== q.id) return;
 		if (deadline <= 0) return;
@@ -445,7 +705,7 @@
 	});
 
 	async function submit(answer: AnswerValue, media?: { blob: Blob; filename: string }) {
-		if (!game || !game.question || submitting || feedback !== null) return;
+		if (!game || !game.question || submitting || feedback !== null || guardKind !== null) return;
 		const q = game.question;
 
 		if (!media && answer !== null) {
@@ -488,6 +748,7 @@
 				game.participant.score = data.score;
 				game.participant.streak = data.streak;
 				game.participant.powerups = data.powerups;
+				if (data.bonus) game.participant.bonus = data.bonus;
 				game.rank = data.rank;
 			}
 		} catch (e) {
@@ -504,31 +765,91 @@
 		}
 	}
 
-	async function usePowerup(powerup: string) {
-		if (!game || !game.question || powerupBusy || submitting || feedback !== null) return;
-		powerupBusy = true;
-		powerupError = '';
+	async function bonusAction(action: 'strike' | 'shield' | 'super_strike', payload: Record<string, unknown> = {}) {
+		if (!game || bonusBusy) return;
+		bonusBusy = true;
+		bonusError = '';
 		try {
-			const data = await api<{ powerups: string[]; hidden_options: number[]; double_points: boolean }>(
-				'/play/powerup.php',
-				{ method: 'POST', body: { token, question_id: game.question.id, powerup } }
+			const data = await api<{ bonus: BonusState; score: number; messages: string[] }>(
+				'/play/bonus.php',
+				{ method: 'POST', body: { token, action, ...payload } }
 			);
-			game.participant.powerups = data.powerups;
-			hiddenOptions = data.hidden_options;
-			doubleActive = data.double_points;
-			if (selectedSingle !== null && hiddenOptions.includes(selectedSingle)) selectedSingle = null;
-			selectedMulti = selectedMulti.filter((i) => !hiddenOptions.includes(i));
+			game.participant.bonus = data.bonus;
+			game.participant.score = data.score;
+			const titles: Record<string, string> = {
+				strike: 'Strike',
+				shield: data.bonus.shield === 2 ? 'Visszapattanó pajzs' : 'Pajzs',
+				super_strike: 'Super strike'
+			};
+			bonusResult = { title: titles[action] ?? 'Bónusz', lines: data.messages };
+			await load(false);
 		} catch (e) {
 			if (isKickedError(e)) {
 				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 				return;
 			}
-			powerupError = e instanceof ApiError ? e.message : 'Nem sikerült használni a power-upot.';
-			if (e instanceof ApiError && e.status === 409) {
+			bonusError = e instanceof ApiError ? e.message : 'Nem sikerült használni a bónuszt.';
+			if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
 				await load(false);
 			}
 		} finally {
-			powerupBusy = false;
+			bonusBusy = false;
+		}
+	}
+
+	function strikeTarget(targetId: number) {
+		bonusResult = null;
+		void bonusAction('strike', { target_id: targetId });
+	}
+
+	function chooseShield() {
+		bonusResult = null;
+		void bonusAction('shield');
+	}
+
+	function sendSuperStrike(targetIds: number[]) {
+		bonusResult = null;
+		void bonusAction('super_strike', { target_ids: targetIds });
+	}
+
+	async function usePower(power: string, targetId?: number) {
+		if (!game || powerBusy) return;
+		powerBusy = true;
+		powerError = '';
+		powerMessage = '';
+		try {
+			const data = await api<{
+				bonus: BonusState;
+				powers: string[];
+				hidden_options: number[];
+				double_points: boolean;
+				active_power: string | null;
+				message: string;
+			}>('/play/powerup.php', {
+				method: 'POST',
+				body: { token, powerup: power, question_id: game.question?.id ?? 0, target_id: targetId ?? 0 }
+			});
+			game.participant.bonus = data.bonus;
+			if (power === 'fifty_fifty') {
+				hiddenOptions = [...(data.hidden_options ?? [])];
+			}
+			if (power === 'double_points') {
+				doubleActive = true;
+			}
+			if (data.message) {
+				powerMessage = data.message;
+				if (powerTimer) clearTimeout(powerTimer);
+				powerTimer = setTimeout(() => (powerMessage = ''), 6000);
+			}
+			await load(false);
+		} catch (e) {
+			if (isKickedError(e)) {
+				setRemoved('A hoszt kitiltott ebből a játékból.', true);
+				return;
+			}
+			powerError = e instanceof ApiError ? e.message : 'Nem sikerült használni a szuper képességet.';
+		} finally {
+			powerBusy = false;
 		}
 	}
 
@@ -962,14 +1283,16 @@
 		return '';
 	}
 
-	function nextQuestion() {
+	async function nextQuestion() {
 		feedback = null;
 		answeredQuestion = null;
 		armed = true;
 		currentQuestionId = null;
 		deadline = 0;
 		answerError = '';
-		void load(true);
+		waitingNext = true;
+		await load(true);
+		waitingNext = false;
 	}
 
 	function leave() {
@@ -1093,20 +1416,77 @@
 	<title>Játék – kwiz.hu</title>
 </svelte:head>
 
-<div class="play-root relative min-h-screen overflow-x-clip text-white">
+<div bind:this={playRoot} class="play-root relative min-h-screen overflow-x-clip text-white">
+	{#if guardKind}
+		<div class="fixed inset-0 z-[300] flex items-center justify-center bg-slate-950/95 p-4 text-center" role="alertdialog" aria-modal="true" aria-label="Figyelmeztetés">
+			<div class="w-full max-w-md rounded-3xl border border-amber-400/40 bg-slate-900/95 p-5 text-white shadow-2xl sm:p-7">
+				<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-400/20 text-amber-300">
+					<ShieldAlert size={28} />
+				</div>
+				{#if guardKind === 'need_fullscreen'}
+					<h2 class="mt-4 text-xl font-extrabold sm:text-2xl">Teljes képernyő szükséges</h2>
+					<p class="mt-2 text-sm text-violet-100">
+						A játék csak teljes képernyőben indul el és fut. Nyomd meg a gombot a folytatáshoz.
+					</p>
+				{:else}
+					<h2 class="mt-4 text-xl font-extrabold text-amber-200 sm:text-2xl">Nem megengedett művelet</h2>
+					<p class="mt-2 text-sm text-violet-100">
+						Nem megengedett kilépni a teljes képernyőből vagy a vizsgálatot megnyitni.
+					</p>
+					<p class="mt-1 text-sm text-violet-100">A játék megállt. A folytatáshoz térj vissza a teljes képernyőbe.</p>
+				{/if}
+				<button type="button" class="btn-primary mt-5 w-full !py-3.5 !text-base" onclick={enterGuardFullscreen}>
+					Vissza a teljes képernyőbe
+				</button>
+			</div>
+		</div>
+	{/if}
+
 	<StartCountdown value={countdown} />
+
+	{#if noticeToast}
+		<div class="fixed left-1/2 top-3 z-50 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2" role="status" aria-live="polite">
+			<div class="flex items-start gap-3 rounded-2xl bg-slate-950/95 px-4 py-3 text-sm text-white shadow-2xl ring-1 ring-amber-300/40">
+				<span class="mt-0.5 shrink-0 text-amber-300">
+					{#if noticeToast.kind === 'bounced'}<RotateCcw size={18} />{:else if noticeToast.kind === 'blocked'}<ShieldCheck size={18} />{:else if noticeToast.kind === 'gift'}<Gift size={18} />{:else}<Zap size={18} />{/if}
+				</span>
+				<div class="min-w-0 flex-1">
+					<p class="font-bold text-amber-200">
+						{#if noticeToast.kind === 'blocked'}A pajzsod kivédte a strike-ot!{:else if noticeToast.kind === 'bounced'}Visszapattant a pajzs!{:else if noticeToast.kind === 'gift'}Ajándékot kaptál!{:else if noticeToast.amount === 0}Strike ért, de nem veszítettél pontot.{:else}−{Math.abs(noticeToast.amount)} pont!{/if}
+					</p>
+					<p class="mt-0.5 text-xs text-violet-100">
+						{#if noticeToast.kind === 'hit'}{noticeToast.from} strike-olt téged.{:else if noticeToast.kind === 'blocked'}{noticeToast.from} strike-ját nem kaptad meg.{:else if noticeToast.kind === 'bounced'}{noticeToast.from} −500 pontot veszített, te +{noticeToast.amount} pontot kapsz. A pajzs eltűnt.{:else if noticeToast.kind === 'gift'}{noticeToast.from} +{noticeToast.amount} pontot ajándékozott neked.{/if}
+					</p>
+				</div>
+				<button type="button" class="shrink-0 rounded-full px-2 text-violet-200 hover:text-white" aria-label="Értesítés bezárása" onclick={() => (noticeToast = null)}>×</button>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Felső sáv -->
 	{#if game && !fatal}
 		<header class="border-b border-white/10 bg-black/20">
 			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4">
 				<div class="flex min-w-0 items-center gap-3">
-					<span class="text-2xl">{avatarEmoji(game.participant.avatar)}</span>
+					<PlayerAvatar avatar={game.participant.avatar} size={40} />
 					<div class="min-w-0">
 						<p class="truncate text-sm font-bold">{game.participant.nickname}</p>
 						<p class="truncate text-xs text-violet-200">{game.quiz.title}</p>
 					</div>
 				</div>
 				<div class="flex flex-wrap items-center gap-2 text-sm">
+					{#if bonusEnabled}
+						<span class="flex items-center gap-0.5 rounded-full bg-white/10 px-3 py-1.5" title="Bónusz: {bonusFilled}/3 helyes válasz" aria-label="Bónusz: {bonusFilled}/3 helyes válasz">
+							{#each [0, 1, 2] as i}
+								<Zap size={15} class={i < bonusFilled ? 'text-amber-300' : 'text-white/25'} fill={i < bonusFilled ? 'currentColor' : 'none'} />
+							{/each}
+						</span>
+						{#if myBonus.shield > 0}
+							<span class="flex items-center gap-1 rounded-full bg-sky-500/30 px-3 py-1.5 font-semibold text-sky-100">
+								{#if myBonus.shield === 2}<ShieldCheck size={14} /> Visszapattanó pajzs{:else}<Shield size={14} /> Pajzs{/if}
+							</span>
+						{/if}
+					{/if}
 					<span class="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 font-semibold">
 						<Trophy size={14} class="text-amber-300" /> {game.rank}. / {game.total_participants}
 					</span>
@@ -1141,6 +1521,8 @@
 			</div>
 		{:else if loading}
 			<div class="flex justify-center py-24 text-white"><LoaderCircle class="animate-spin" size={40} /></div>
+		{:else if waitingNext}
+			<div class="py-16"><QuestionLoader /></div>
 		{:else if !game}
 			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
 				<p class="text-lg font-bold">Kapcsolódási hiba</p>
@@ -1154,8 +1536,8 @@
 			{@const correctCount = scored.filter((r) => r.my_is_correct === true).length}
 			{@const accuracy = scored.length > 0 ? Math.round((correctCount / scored.length) * 100) : 0}
 			<div class="text-center">
-				<div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white/15 text-4xl">
-					{avatarEmoji(game.participant.avatar)}
+				<div class="mx-auto flex h-28 w-20 items-center justify-center rounded-2xl bg-white/15">
+					<PlayerAvatar avatar={game.participant.avatar} size={96} />
 				</div>
 				<h1 class="mt-4 break-words text-2xl font-extrabold sm:text-3xl">
 					{game.session.status === 'finished' ? 'Vége a játéknak!' : 'Minden kérdésre válaszoltál!'}
@@ -1195,10 +1577,10 @@
 							<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white {r.my_is_correct === true ? 'bg-emerald-500' : r.my_is_correct === false ? 'bg-rose-500' : 'bg-slate-400'}">
 								{r.index + 1}
 							</span>
-							<div class="min-w-0 flex-1 basis-48">
-								<p class="break-words font-bold">{r.question_text}</p>
+							<div class="select-guard min-w-0 flex-1 basis-48">
+								<div class="break-words font-bold"><RichText text={r.question_text} /></div>
 								{#if r.media_url}
-									<img src={r.media_url} alt="Kérdés képe" class="mt-2 max-h-48 max-w-full rounded-lg object-contain" />
+									<QuestionImage src={r.media_url} alt="Kérdés képe" style={r.metadata?.media_style} size="sm" class="mt-2" />
 								{/if}
 							</div>
 							{#if r.my_is_correct === true}
@@ -1219,7 +1601,7 @@
 									{@const isMine = isMyReviewOption(r.my_answer, i)}
 									<li class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm {isCorrect ? 'bg-emerald-50 font-semibold text-emerald-800' : isMine ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-600'}">
 										{#if isCorrect}<Check size={15} class="shrink-0 text-emerald-600" />{:else if isMine}<X size={15} class="shrink-0 text-rose-600" />{:else}<span class="h-4 w-4 shrink-0"></span>{/if}
-										<span class="min-w-0 flex-1">{option}</span>
+										<RichText text={option} class="min-w-0 flex-1" />
 										{#if isMine}<span class="shrink-0 text-[11px] font-semibold uppercase opacity-70">A te válaszod</span>{/if}
 									</li>
 								{/each}
@@ -1228,7 +1610,7 @@
 							<div class="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
 								<div class="rounded-lg bg-slate-50 px-3 py-2">
 									<p class="text-xs text-slate-400">A te válaszod</p>
-									<p class="font-semibold {r.my_is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(r.type, r.options, r.my_answer, r.metadata)}</p>
+									<div class="font-semibold {r.my_is_correct ? 'text-emerald-700' : 'text-rose-700'}"><RichText text={answerText(r.type, r.options, r.my_answer, r.metadata)} /></div>
 								</div>
 								{#if r.my_answer && typeof r.my_answer === 'object' && 'media' in r.my_answer}
 									<div class="rounded-lg bg-slate-50 px-3 py-2 sm:col-span-2">
@@ -1244,15 +1626,13 @@
 								{/if}
 								<div class="rounded-lg bg-emerald-50 px-3 py-2">
 									<p class="text-xs text-emerald-600">{isManualType(r.type) ? 'Értékelés' : 'Helyes válasz'}</p>
-									<p class="font-semibold text-emerald-800">{correctText(r.type, r.options, r.correct_answers, r.metadata)}</p>
+									<div class="font-semibold text-emerald-800"><RichText text={correctText(r.type, r.options, r.correct_answers, r.metadata)} /></div>
 								</div>
 							</div>
 						{/if}
 
 						{#if r.explanation}
-							<p class="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
-								<span class="font-semibold">Magyarázat:</span> {r.explanation}
-							</p>
+							<div class="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800"><span class="font-semibold">Magyarázat:</span> <RichText text={r.explanation} /></div>
 						{/if}
 					</div>
 				{/each}
@@ -1268,8 +1648,8 @@
 		{:else if game.session.status === 'waiting'}
 			<!-- VÁRÓTEREM -->
 			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
-				<div class="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-violet-100 text-5xl">
-					{avatarEmoji(game.participant.avatar)}
+				<div class="mx-auto flex h-32 w-24 items-center justify-center rounded-3xl bg-violet-100">
+					<PlayerAvatar avatar={game.participant.avatar} size={112} />
 				</div>
 				<h1 class="mt-4 text-2xl font-extrabold">Bent vagy a váróteremben!</h1>
 				<p class="mt-1 text-slate-500">
@@ -1309,8 +1689,12 @@
 						</div>
 						<h2 class="mt-4 text-2xl font-extrabold text-emerald-600">Helyes válasz!</h2>
 						<p class="mt-1 text-3xl font-extrabold text-emerald-600">+{feedback.points_earned} pont</p>
-						{#if feedback.double_points_applied}
-							<p class="mt-1 text-xs font-bold text-amber-600">2x pont power-up érvényesült!</p>
+						{#if feedback.applied_power === 'double_points'}
+							<p class="mt-1 text-xs font-bold text-amber-600">2× pont szuper képesség érvényesült!</p>
+						{:else if feedback.applied_power === 'supersonic'}
+							<p class="mt-1 text-xs font-bold text-amber-600">Szuperhang érvényesült: 1,5× pont!</p>
+						{:else if feedback.double_points_applied}
+							<p class="mt-1 text-xs font-bold text-amber-600">2× pont szuper képesség érvényesült!</p>
 						{/if}
 					{:else}
 						<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100 text-rose-600">
@@ -1321,13 +1705,13 @@
 					{/if}
 
 					{#if answeredQuestion}
-						<p class="mt-4 text-sm font-semibold text-slate-600">{answeredQuestion.question_text}</p>
+						<div class="select-guard mt-4 text-sm font-semibold text-slate-600"><RichText text={answeredQuestion.question_text} /></div>
 					{/if}
 
 					{#if feedback.is_correct === null}
 						<div class="mt-5 rounded-2xl bg-slate-50 px-4 py-3 text-sm">
 							<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{answeredQuestion?.type === 'poll' ? 'A szavazatod' : 'A válaszod'}</p>
-							<p class="mt-0.5 font-bold text-slate-800">{answerText(answeredQuestion?.type ?? 'poll', answeredQuestion?.options ?? [], feedback.selected_answer, answeredQuestion?.metadata)}</p>
+							<div class="mt-0.5 font-bold text-slate-800"><RichText text={answerText(answeredQuestion?.type ?? 'poll', answeredQuestion?.options ?? [], feedback.selected_answer, answeredQuestion?.metadata)} /></div>
 						</div>
 						{#if answeredQuestion?.type === 'poll' && feedback.poll_counts}
 							{@const totalVotes = feedback.poll_total ?? 0}
@@ -1337,7 +1721,7 @@
 									{@const pct = totalVotes > 0 ? Math.round((cnt / totalVotes) * 100) : 0}
 									<div>
 										<div class="flex items-center justify-between gap-2">
-											<span class="font-semibold text-slate-700">{option}</span>
+											<RichText text={option} class="font-semibold text-slate-700" />
 											<span class="text-xs font-bold text-slate-600">{pct}% ({cnt})</span>
 										</div>
 										<div class="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">
@@ -1353,30 +1737,26 @@
 						<div class="mt-5 grid grid-cols-1 gap-2 text-left text-sm sm:grid-cols-2">
 							<div class="rounded-2xl bg-slate-50 px-4 py-3">
 								<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">A te válaszod</p>
-								<p class="mt-0.5 font-bold {feedback.is_correct ? 'text-emerald-700' : 'text-rose-700'}">{answerText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.selected_answer, fbMeta)}</p>
+								<div class="mt-0.5 font-bold {feedback.is_correct ? 'text-emerald-700' : 'text-rose-700'}"><RichText text={answerText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.selected_answer, fbMeta)} /></div>
 							</div>
 							{#if feedback.correct_answers.length > 0 || (feedback.metadata && answeredQuestion && ['match', 'drag_and_drop', 'hotspot', 'drop_down', 'labeling', 'graphing', 'multi_part'].includes(answeredQuestion.type))}
 								<div class="rounded-2xl bg-emerald-50 px-4 py-3">
 									<p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Helyes válasz</p>
-									<p class="mt-0.5 font-bold text-emerald-800">{correctText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.correct_answers, fbMeta)}</p>
+									<div class="mt-0.5 font-bold text-emerald-800"><RichText text={correctText(answeredQuestion?.type ?? 'multiple_choice', answeredQuestion?.options ?? [], feedback.correct_answers, fbMeta)} /></div>
 								</div>
 							{/if}
 						</div>
 					{/if}
 
 					{#if feedback.explanation}
-						<p class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
-							<span class="font-semibold">Magyarázat:</span> {feedback.explanation}
-						</p>
+						<div class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800"><span class="font-semibold">Magyarázat:</span> <RichText text={feedback.explanation} /></div>
 					{/if}
 
-					{#if feedback.powerups_gained.length > 0}
+					{#if feedback.bonus_awarded || myBonus.choices > 0}
 						<div class="mt-4 flex flex-wrap justify-center gap-2">
-							{#each feedback.powerups_gained as pu}
-								<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
-									<Zap size={14} /> Új bónusz: {POWERUP_LABELS[pu] ?? pu}
-								</span>
-							{/each}
+							<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+								<Zap size={14} /> 3 jó válasz! Válassz bónuszt: Strike vagy Pajzs
+							</span>
 						</div>
 					{/if}
 
@@ -1394,11 +1774,21 @@
 							<ArrowRight size={18} />
 						</button>
 					{:else}
-						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
-							<LoaderCircle class="animate-spin" size={16} /> Várj a hoszt következő kérdésére...
-						</p>
+						<div class="mt-6 flex flex-col items-center gap-2 rounded-2xl bg-violet-50 px-4 py-5 text-center" role="status" aria-live="polite">
+							<LoaderCircle class="animate-spin text-violet-600 motion-reduce:animate-none" size={26} />
+							<p class="text-sm font-bold text-violet-800">A következő kérdésre várunk…</p>
+							<p class="text-xs text-violet-500">A hoszt hamarosan továbblép.</p>
+							<div class="mt-1 flex items-center gap-1.5" aria-hidden="true">
+								{#each [0, 1, 2] as i}
+									<span class="h-2 w-2 animate-bounce rounded-full bg-violet-400 motion-reduce:animate-none" style="animation-delay: {i * 140}ms"></span>
+								{/each}
+							</div>
+						</div>
 					{/if}
 				</div>
+				{#if bonusEnabled}
+					<BonusBar bonus={myBonus} players={game.players} busy={bonusBusy} error={bonusError} result={bonusResult} onStrike={strikeTarget} onShield={chooseShield} onSuperStrike={sendSuperStrike} />
+				{/if}
 			</div>
 
 		{:else if question}
@@ -1407,16 +1797,16 @@
 				<!-- INFORMÁCIÓS DIA -->
 				<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
 					<p class="text-xs font-bold uppercase tracking-wide text-violet-600">Információs dia</p>
-					<h2 class="mt-2 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					<h2 class="select-guard mt-2 break-words text-xl font-extrabold leading-snug sm:text-3xl"><RichText text={question.question_text} /></h2>
 					{#if question.media_url}
 						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
 							<video controls src={question.media_url} class="mt-4 max-h-72 w-full max-w-full rounded-xl bg-black"><track kind="captions" /></video>
 						{:else}
-							<img src={question.media_url} alt="Dia képe" class="mt-4 max-h-72 max-w-full rounded-xl object-contain" />
+							<QuestionImage src={question.media_url} alt="Dia képe" style={question.metadata?.media_style} size="lg" class="select-guard mt-4" />
 						{/if}
 					{/if}
 					{#if typeof question.metadata?.body === 'string' && question.metadata.body}
-						<p class="mt-4 whitespace-pre-line text-lg leading-relaxed text-slate-700">{question.metadata.body}</p>
+						<div class="select-guard mt-4 text-lg leading-relaxed text-slate-700"><RichText text={String(question.metadata.body)} /></div>
 					{/if}
 					{#if isHostPaced}
 						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
@@ -1438,9 +1828,9 @@
 						</span>
 						<span>{board?.total_posts ?? 0} bejegyzés</span>
 					</div>
-					<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					<h2 class="select-guard mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl"><RichText text={question.question_text} /></h2>
 					{#if question.media_url}
-						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
+						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" class="select-guard mt-4" />
 					{/if}
 
 					{#if boardError}
@@ -1467,7 +1857,7 @@
 								{#each board.posts as post (post.id)}
 									<li class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 sm:p-4">
 										<div class="flex items-start gap-3">
-											<span class="text-2xl">{avatarEmoji(post.avatar)}</span>
+											<PlayerAvatar avatar={post.avatar} size={30} headOnly />
 											<div class="min-w-0 flex-1">
 												<p class="text-sm font-bold text-slate-800">{post.nickname}</p>
 												<p class="mt-0.5 break-words whitespace-pre-line text-sm text-slate-700">{post.body}</p>
@@ -1541,18 +1931,23 @@
 						{#if isRevealableType(question.type)}
 							<div class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm">
 								<p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Helyes válasz</p>
-								<p class="mt-0.5 font-bold text-emerald-800">{correctText(question.type, question.options, question.correct_answers ?? [], question.metadata)}</p>
+								<div class="mt-0.5 font-bold text-emerald-800"><RichText text={correctText(question.type, question.options, question.correct_answers ?? [], question.metadata)} /></div>
 							</div>
 						{/if}
 						{#if question.explanation}
-							<p class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
-								<span class="font-semibold">Magyarázat:</span> {question.explanation}
-							</p>
+							<div class="mt-4 rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800"><span class="font-semibold">Magyarázat:</span> <RichText text={question.explanation} /></div>
 						{/if}
 
-						<p class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
-							<LoaderCircle class="animate-spin" size={16} /> Várj a hoszt következő kérdésére...
-						</p>
+						<div class="mt-6 flex flex-col items-center gap-2 rounded-2xl bg-violet-50 px-4 py-5 text-center" role="status" aria-live="polite">
+							<LoaderCircle class="animate-spin text-violet-600 motion-reduce:animate-none" size={26} />
+							<p class="text-sm font-bold text-violet-800">A következő kérdésre várunk…</p>
+							<p class="text-xs text-violet-500">A hoszt hamarosan továbblép.</p>
+							<div class="mt-1 flex items-center gap-1.5" aria-hidden="true">
+								{#each [0, 1, 2] as i}
+									<span class="h-2 w-2 animate-bounce rounded-full bg-violet-400 motion-reduce:animate-none" style="animation-delay: {i * 140}ms"></span>
+								{/each}
+							</div>
+						</div>
 					</div>
 				</div>
 			{:else if paused && !question.already_answered}
@@ -1573,10 +1968,13 @@
 						<Check size={34} />
 					</div>
 					<h2 class="mt-4 text-2xl font-extrabold">Válasz elküldve!</h2>
-					<p class="mt-1 text-slate-500">
-						{question.type === 'poll' ? 'Köszönjük a szavazatodat.' : 'Várj a hoszt következő kérdésére...'}
-					</p>
-					<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500" size={22} />
+					{#if question.type === 'poll'}
+						<p class="mt-1 text-slate-500">Köszönjük a szavazatodat.</p>
+					{:else}
+						<p class="mt-1 text-sm font-bold text-violet-700">A következő kérdésre várunk…</p>
+						<p class="mt-1 text-xs text-slate-500">A hoszt hamarosan továbblép.</p>
+					{/if}
+					<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500 motion-reduce:animate-none" size={22} />
 				</div>
 			{:else}
 				<div class="rounded-3xl bg-white p-4 text-slate-900 shadow-xl sm:p-8">
@@ -1597,9 +1995,16 @@
 						></div>
 					</div>
 
-					<h2 class="mt-5 break-words text-xl font-extrabold leading-snug sm:text-3xl">{question.question_text}</h2>
+					{#if activePower}
+						<p class="mt-3 inline-flex flex-wrap items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+							<Zap size={13} /> {POWERUP_LABELS[activePower] ?? activePower} aktív
+							<span class="font-medium text-amber-700">· {POWERUP_DESCRIPTIONS[activePower] ?? ''}</span>
+						</p>
+					{/if}
+
+					<h2 class="select-guard mt-5 break-words text-xl font-extrabold leading-snug sm:text-3xl"><RichText text={question.question_text} /></h2>
 					{#if question.media_url}
-						<img src={question.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
+						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" class="select-guard mt-4" />
 					{/if}
 
 					{#if answerError}
@@ -1649,7 +2054,7 @@
 										ondragend={() => (dragReorderIndex = null)}
 									>
 										<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-sm font-bold text-violet-700">{pos + 1}</span>
-										<span class="min-w-0 flex-1 font-semibold">{question.options[originalIndex]}</span>
+										<RichText text={question.options[originalIndex]} class="min-w-0 flex-1 font-semibold" />
 										<button type="button" class="btn-ghost !px-2" disabled={pos === 0 || submitting} onclick={() => moveReorder(pos, -1)} aria-label="Feljebb">↑</button>
 										<button type="button" class="btn-ghost !px-2" disabled={pos === reorderOrder.length - 1 || submitting} onclick={() => moveReorder(pos, 1)} aria-label="Lejjebb">↓</button>
 									</li>
@@ -1664,7 +2069,7 @@
 							<div class="space-y-3">
 								{#each (question.metadata?.lefts ?? []) as left, i}
 									<div class="flex flex-col gap-2 rounded-2xl border-2 border-slate-200 p-3 sm:flex-row sm:items-center">
-										<span class="min-w-0 flex-1 font-semibold text-slate-800">{left}</span>
+										<RichText text={left} class="min-w-0 flex-1 font-semibold text-slate-800" />
 										<select
 											class="input !w-full sm:!w-56"
 											value={selectedMatch[i] ?? ''}
@@ -1696,13 +2101,13 @@
 										disabled={submitting}
 										onclick={() => (activeChip = activeChip === chip ? null : chip)}
 									>
-										{chip}
+										<RichText text={chip} />
 									</button>
 								{/each}
 							</div>
 							<div class="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">
 								{#each (question.metadata?.template ?? '').split('___') as part, i}
-									<span class="whitespace-pre-line">{part}</span>
+									<RichText text={part} />
 									{#if i < (question.metadata?.blank_count ?? 0)}
 										<button
 											type="button"
@@ -1815,7 +2220,7 @@
 										onclick={() => toggleMulti(i)}
 									>
 										<span class="text-[11px] font-bold opacity-60">{i + 1}.</span>
-										{option}
+										<RichText text={option} />
 									</button>
 								{/each}
 							</div>
@@ -1878,8 +2283,8 @@
 										disabled={submitting}
 										onclick={() => (activeCatItem = activeCatItem === i ? null : i)}
 									>
-										{itemText(it)}
-										{#if assigned >= 0 && activeCatItem !== i}<span class="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{cgroups[assigned]}</span>{/if}
+										<RichText text={itemText(it)} />
+										{#if assigned >= 0 && activeCatItem !== i}<span class="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><RichText text={cgroups[assigned]} /></span>{/if}
 									</button>
 								{/each}
 							</div>
@@ -1893,7 +2298,7 @@
 										ondrop={(e) => { e.preventDefault(); const raw = e.dataTransfer?.getData('text/plain') ?? ''; const idx = parseInt(raw, 10); if (Number.isFinite(idx)) assignCat(idx, gi); }}
 										onclick={() => { if (activeCatItem !== null) assignCat(activeCatItem, gi); }}
 									>
-										<p class="text-sm font-bold text-slate-800">{groupName}</p>
+										<div class="text-sm font-bold text-slate-800"><RichText text={groupName} /></div>
 										{#if activeCatItem !== null}
 											<p class="mt-1 text-xs text-slate-500">Kattints ide a(z) „{itemText(citems[activeCatItem])}” elemhez</p>
 										{/if}
@@ -1911,7 +2316,7 @@
 							{@const dblanks = Array.isArray(dmeta.dropdown_blanks) ? dmeta.dropdown_blanks : []}
 							<div class="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">
 								{#each dtemplate.split('___') as part, i}
-									<span class="whitespace-pre-line">{part}</span>
+									<RichText text={part} />
 									{#if i < dcount}
 										<select
 											class="input !w-auto !py-1.5 !text-base"
@@ -1964,7 +2369,7 @@
 										disabled={submitting || used}
 										onclick={() => (activeLabel = activeLabel === option ? null : option)}
 									>
-										{option}
+										<RichText text={option} />
 									</button>
 								{/each}
 							</div>
@@ -1980,7 +2385,7 @@
 									<div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 text-left sm:p-4">
 										<p class="flex items-start gap-2 text-sm font-bold text-slate-800">
 											<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-xs text-white">{String.fromCharCode(65 + pi)}</span>
-											<span class="min-w-0 flex-1">{part.question_text}</span>
+											<RichText text={part.question_text} class="min-w-0 flex-1" />
 										</p>
 										{#if part.type === 'multiple_choice' || part.type === 'true_false'}
 											<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1991,7 +2396,7 @@
 														disabled={submitting}
 														onclick={() => { const next = [...mpSingle]; next[pi] = oi; mpSingle = next; }}
 													>
-														{oi + 1}. {opt}
+														{oi + 1}. <RichText text={opt} />
 													</button>
 												{/each}
 											</div>
@@ -2005,7 +2410,7 @@
 														disabled={submitting}
 														onclick={() => { const cur = mpMulti[pi] ?? []; const next = [...mpMulti]; next[pi] = cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi].sort((a, b) => a - b); mpMulti = next; }}
 													>
-														{oi + 1}. {opt}
+														{oi + 1}. <RichText text={opt} />
 													</button>
 												{/each}
 											</div>
@@ -2043,7 +2448,7 @@
 											onclick={() => toggleMulti(i)}
 										>
 											<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-lg font-extrabold text-violet-300">{optionLetters[i % optionLetters.length]}</span>
-											<span class="min-w-0 flex-1">{option}</span>
+											<RichText text={option} class="min-w-0 flex-1" />
 											{#if active}<Check size={20} class="shrink-0" />{/if}
 										</button>
 									{:else}
@@ -2054,7 +2459,7 @@
 											onclick={() => chooseSingle(i)}
 										>
 											<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-lg font-extrabold text-violet-300">{optionLetters[i % optionLetters.length]}</span>
-											<span class="min-w-0 flex-1">{option}</span>
+											<RichText text={option} class="min-w-0 flex-1" />
 										</button>
 									{/if}
 								{/each}
@@ -2073,43 +2478,27 @@
 					</div>
 				</div>
 
-				{#if game.session.powerups_enabled && !question.already_answered && isRevealableType(question.type) && (doubleActive || usablePowerups.length > 0 || powerupError)}
-					<div class="mx-auto mt-4 flex w-fit max-w-full flex-col items-center gap-2 rounded-2xl bg-slate-950/75 px-4 py-3 text-xs ring-1 ring-white/10">
-						{#if doubleActive}
-							<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3 py-1.5 font-bold text-slate-900">
-								<Zap size={13} /> 2x pont aktív a kérdésre
-							</span>
-						{/if}
-						{#if usablePowerups.length > 0}
-							<div class="flex flex-wrap items-center justify-center gap-2">
-								<span class="text-violet-200">Bónuszaid (kattints a használathoz):</span>
-								{#each usablePowerups as pu}
-									<button
-										type="button"
-										class="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold text-amber-200 ring-1 ring-white/20 transition hover:bg-white/25 disabled:opacity-50"
-										disabled={powerupBusy || submitting || powerupUsedOnQuestion}
-										onclick={() => usePowerup(pu)}
-									>
-										<Zap size={12} /> {POWERUP_LABELS[pu] ?? pu}
-									</button>
-								{/each}
-							</div>
-						{/if}
-						{#if powerupError}
-							<p class="text-rose-200">{powerupError}</p>
-						{/if}
-					</div>
+				{#if bonusEnabled && myPowers.length > 0 && !question.revealed}
+					<PowerBar
+						powers={myPowers}
+						players={game.players}
+						canUseQuestion={canUseQuestionPower}
+						canGift={canGift}
+						questionType={question.type}
+						busy={powerBusy}
+						error={powerError}
+						message={powerMessage}
+						onUse={usePower}
+					/>
+				{/if}
+				{#if bonusEnabled}
+					<BonusBar bonus={myBonus} players={game.players} busy={bonusBusy} error={bonusError} result={bonusResult} onStrike={strikeTarget} onShield={chooseShield} onSuperStrike={sendSuperStrike} />
 				{/if}
 			{/if}
 		{:else}
-			<!-- Nincs aktuális kérdés -->
-			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
-				<Hourglass class="mx-auto text-violet-500" size={36} />
-				<h2 class="mt-3 text-xl font-extrabold">Várj a hosztra...</h2>
-				<p class="mt-1 text-sm text-slate-500">
-					A hoszt éppen a következő kérdést készíti elő, vagy a játékot zárja le.
-				</p>
-				<LoaderCircle class="mx-auto mt-4 animate-spin text-violet-500" size={22} />
+			<!-- Nincs aktuális kérdés: a következő kérdésre várunk -->
+			<div class="py-12">
+				<QuestionLoader title="A következő kérdésre várunk…" hint="A hoszt éppen a következő kérdést készíti elő, vagy a játékot zárja le." />
 			</div>
 		{/if}
 	</main>

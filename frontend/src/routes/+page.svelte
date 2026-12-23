@@ -11,15 +11,15 @@
 
 	const steps = [
 		{ n: '1', title: 'Írd meg a kérdéseket', text: '14 típussal, saját idővel és pontszámmal. Az AI generátor is segít.' },
-		{ n: '2', title: 'Osd meg a kódot', text: 'A játékosok névvel és avatarral lépnek be. Regisztráció nincs.' },
-		{ n: '3', title: 'Játsszatok le', text: 'Élőben hosztolva vagy házi feladatként. A riport és a CSV a végén.' }
+		{ n: '2', title: 'Oszd meg a kódot', text: 'A játékosok névvel és avatarral lépnek be. Regisztráció nincs.' },
+		{ n: '3', title: 'Játsszatok le', text: 'Élőben hosztolva vagy házi feladatként. A riport és az Excel export a végén.' }
 	];
 
 	const features = [
 		{ icon: PencilRuler, title: 'Kvíz szerkesztő', text: '14 kérdéstípus, saját időlimit és pontszám.' },
 		{ icon: Bot, title: 'AI generátor', text: 'Téma vagy bemásolt szöveg: az AI összeállítja a kérdéseket.' },
 		{ icon: Play, title: 'Élő és kiadott játék', text: 'Hosztold élőben saját tempóban, vagy add fel házi feladatként.' },
-		{ icon: Trophy, title: 'Riportok', text: 'Dobogó, pontosság és játékos-kérdés mátrix, CSV exporttal.' }
+		{ icon: Trophy, title: 'Riportok', text: 'Dobogó, pontosság és játékos-kérdés mátrix, Excel exporttal.' }
 	];
 </script>
 
@@ -27,6 +27,7 @@
 	<title>kwiz.hu – kvízkészítő és hosztoló platform</title>
 </svelte:head>
 
+<div class="home-page">
 <section class="mx-auto max-w-6xl px-4 pb-4 pt-10 sm:pt-14 lg:pt-20">
 	<div class="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-12">
 		<div class="min-w-0">
@@ -91,3 +92,4 @@
 		{/each}
 	</div>
 </section>
+</div>

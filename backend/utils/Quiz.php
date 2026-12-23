@@ -36,6 +36,9 @@ final class Quiz
         'multi_part',
     ];
 
+    /** Kérdéskép megjelenítési stílusok (object-fit). */
+    public const MEDIA_STYLES = ['contain', 'cover', 'fill', 'scale-down'];
+
     /** Régi kliens kulcsok -> új típusnevek. */
     public const LEGACY_TYPES = [
         'single_choice' => 'multiple_choice',
@@ -94,7 +97,7 @@ final class Quiz
             throw new InvalidArgumentException("Kérdés #{$number}: érvénytelen kérdéstípus.");
         }
 
-        $text = clean_text((string) ($q['question_text'] ?? ''), 2000);
+        $text = clean_text((string) ($q['question_text'] ?? ''), 6000);
         if ($text === '') {
             throw new InvalidArgumentException("Kérdés #{$number}: a kérdés szövege kötelező.");
         }
@@ -119,7 +122,7 @@ final class Quiz
         }
 
         $explanation = trim((string) ($q['explanation'] ?? ''));
-        $explanation = $explanation === '' ? null : clean_text($explanation, 2000);
+        $explanation = $explanation === '' ? null : clean_text($explanation, 4000);
 
         $rawMeta = $q['metadata'] ?? ($q['metadata_json'] ?? []);
         if (is_string($rawMeta)) {
@@ -136,7 +139,7 @@ final class Quiz
         }
         $options = [];
         foreach ($rawOptions as $opt) {
-            $opt = clean_text((string) $opt, 500);
+            $opt = clean_text((string) $opt, 2000);
             if ($opt !== '') {
                 $options[] = $opt;
             }
@@ -251,7 +254,7 @@ final class Quiz
                 if (is_array($requested) && count($requested) === count($options)) {
                     $reordered = [];
                     foreach ($requested as $entry) {
-                        $val = clean_text((string) $entry, 500);
+                        $val = clean_text((string) $entry, 2000);
                         if (!in_array($val, $options, true) || in_array($val, $reordered, true)) {
                             $reordered = [];
                             break;
@@ -296,7 +299,7 @@ final class Quiz
                 break;
 
             case 'drag_and_drop':
-                $template = clean_text((string) ($rawMeta['template'] ?? $text), 2000);
+                $template = clean_text((string) ($rawMeta['template'] ?? $text), 6000);
                 if ($template === '' || mb_strpos($template, '___') === false) {
                     throw new InvalidArgumentException("Kérdés #{$number}: a sablon szövegben legalább egy ___ hely kell.");
                 }
@@ -544,7 +547,7 @@ final class Quiz
                 break;
 
             case 'drop_down':
-                $template = clean_text((string) ($rawMeta['template'] ?? $text), 2000);
+                $template = clean_text((string) ($rawMeta['template'] ?? $text), 6000);
                 if ($template === '' || mb_strpos($template, '___') === false) {
                     throw new InvalidArgumentException("Kérdés #{$number}: a sablon szövegben legalább egy ___ hely kell.");
                 }
@@ -711,6 +714,12 @@ final class Quiz
                 break;
         }
 
+        $mediaStyle = strtolower(trim((string) ($rawMeta['media_style'] ?? ($q['media_style'] ?? 'contain'))));
+        if (!in_array($mediaStyle, self::MEDIA_STYLES, true)) {
+            $mediaStyle = 'contain';
+        }
+        $metadata['media_style'] = $mediaStyle;
+
         return [
             'type' => $type,
             'question_text' => $text,
@@ -843,6 +852,7 @@ final class Quiz
                 'game_style' => (string) ($settings['game_style'] ?? 'classic'),
                 'show_correct_after' => (bool) ($settings['show_correct_after'] ?? true),
                 'powerups' => (bool) ($settings['powerups'] ?? true),
+                'own_class' => (bool) ($settings['own_class'] ?? false),
             ],
             'expires_at' => iso_utc($row['expires_at'] !== null ? (string) $row['expires_at'] : null),
             'created_at' => iso_utc((string) $row['created_at']),

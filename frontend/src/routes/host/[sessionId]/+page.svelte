@@ -4,8 +4,11 @@
 	import { page } from '$app/state';
 	import { api, ApiError, SSE_BASE } from '$lib/api';
 	import { auth } from '$lib/stores/auth.svelte';
-	import type { HostParticipant, HostState, LeaderboardEntry, MultiPartQuestion } from '$lib/types';
-	import { avatarEmoji } from '$lib/avatars';
+	import type { HostParticipant, HostState, LeaderboardEntry, MultiPartQuestion, ParticipantViolation } from '$lib/types';
+	import PlayerAvatar from '$components/PlayerAvatar.svelte';
+	import SendHomeworkModal from '$components/SendHomeworkModal.svelte';
+	import RichText from '$components/RichText.svelte';
+	import QuestionImage from '$components/QuestionImage.svelte';
 	import { isOptionType, isRevealableType } from '$lib/questions';
 	import Leaderboard from '$components/Leaderboard.svelte';
 	import StartCountdown from '$components/StartCountdown.svelte';
@@ -26,7 +29,9 @@
 		Trophy,
 		Clock,
 		Pause,
-		Eye
+		Eye,
+		Mail,
+		ShieldAlert
 	} from 'lucide-svelte';
 
 	const sessionId = page.params.sessionId ?? '';
@@ -36,6 +41,7 @@
 	let fatal = $state('');
 	let actionError = $state('');
 	let busy = $state(false);
+	let mailingOpen = $state(false);
 	let confirmKick = $state<{ id: number; nickname: string; device: boolean } | null>(null);
 	let confirmUnban = $state<{ id: number; nickname: string } | null>(null);
 	const KICK_REASONS = [
@@ -61,6 +67,9 @@
 	let lastCode = '';
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
 	let destroyed = false;
+	let violations = $state<ParticipantViolation[]>([]);
+	let violationToasts = $state<{ id: number; text: string; time: string }[]>([]);
+	let seenViolationId = 0;
 
 	// Valós idejű frissítés SSE-vel, lassított polling biztonsági hálóval
 	let sse: EventSource | null = null;
@@ -180,6 +189,7 @@
 		try {
 			const data = await api<HostState>(`/sessions/show.php?id=${sessionId}`, { auth: true });
 			hs = data;
+			syncViolations(data.violations ?? []);
 			// Indításkori 3-2-1 visszaszámlálás: a játék kezdete a jövőben van.
 			if (data.session.status === 'active' && data.session.current_question_index === 0 && !countdownStarted && data.session.question_started_at) {
 				const delay = Date.parse(data.session.question_started_at) - Date.parse(data.server_time ?? '');
@@ -370,6 +380,41 @@
 		}, 3000);
 	});
 
+	function formatViolationTime(iso: string | null | undefined): string {
+		const d = iso ? new Date(iso) : new Date();
+		if (Number.isNaN(d.getTime())) return '--:--:--';
+		return d.toLocaleTimeString('hu-HU', { hour12: false });
+	}
+
+	function violationKindLabel(kind: string): string {
+		if (kind === 'devtools') return 'megnyitotta a vizsgálati eszközt (fejlesztői eszközök)';
+		return 'kilépett a teljes képernyőből';
+	}
+
+	function syncViolations(list: ParticipantViolation[]) {
+		const maxId = list.reduce((m, v) => Math.max(m, v.id), 0);
+		if (seenViolationId === 0) seenViolationId = maxId;
+		const fresh = list.filter((v) => v.id > seenViolationId).sort((a, b) => a.id - b.id);
+		if (fresh.length > 0) {
+			seenViolationId = Math.max(seenViolationId, maxId);
+			for (const v of fresh) {
+				violationToasts = [
+					...violationToasts,
+					{
+						id: v.id,
+						text: `${v.nickname} ${violationKindLabel(v.kind)}`,
+						time: formatViolationTime(v.occurred_at)
+					}
+				];
+			}
+		}
+		violations = list;
+	}
+
+	function dismissViolation(id: number) {
+		violationToasts = violationToasts.filter((t) => t.id !== id);
+	}
+
 	function countFor(index: number): number {
 		if (!hs) return 0;
 		return hs.stats.option_counts[String(index)] ?? 0;
@@ -405,6 +450,22 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
 <div class="host-root relative min-h-screen overflow-x-clip text-white">
+	{#if violationToasts.length > 0}
+		<div class="fixed right-3 top-3 z-[80] flex w-[calc(100%-1.5rem)] max-w-sm flex-col gap-2">
+			{#each violationToasts as t (t.id)}
+				<div class="rounded-2xl border border-amber-400/50 bg-slate-950/95 px-4 py-3 text-sm text-white shadow-2xl" role="alert">
+					<div class="flex items-start gap-2">
+						<ShieldAlert size={18} class="mt-0.5 shrink-0 text-amber-300" />
+						<div class="min-w-0 flex-1">
+							<p class="font-bold text-amber-200">Szabályszegés · {t.time}</p>
+							<p class="mt-0.5 text-xs text-amber-100">{t.text}</p>
+						</div>
+						<button type="button" class="shrink-0 px-2 text-white/70 hover:text-white" aria-label="Értesítés bezárása" onclick={() => dismissViolation(t.id)}>×</button>
+					</div>
+				</div>
+			{/each}
+		</div>
+	{/if}
 	<StartCountdown value={countdown} />
 	{#if confirmUnban}
 		<div
@@ -552,11 +613,25 @@
 				<p class="mb-4 rounded-xl bg-rose-500/20 px-4 py-3 text-sm text-rose-200">{actionError}</p>
 			{/if}
 
+			{#if violations.length > 0}
+				<div class="mb-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm">
+					<p class="font-bold text-amber-200">Szabályszegések ({violations.length})</p>
+					<ul class="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-amber-100">
+						{#each violations as v (v.id)}
+							<li class="flex items-start gap-2">
+								<span class="shrink-0 font-mono font-bold text-amber-300">{formatViolationTime(v.occurred_at)}</span>
+								<span><b>{v.nickname}</b> {violationKindLabel(v.kind)}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
 			<!-- VÁRAKOZÓ TEREM -->
 			{#if hs.session.status === 'waiting'}
 				<div class="grid grid-cols-1 gap-6 lg:grid-cols-5">
 					<div class="space-y-6 lg:col-span-3">
-						<div class="rounded-3xl bg-white p-4 text-center text-slate-900 shadow-xl sm:p-8">
+						<div class="host-card host-card--light rounded-3xl bg-white p-4 text-center text-slate-900 shadow-xl sm:p-8">
 							<p class="text-sm font-semibold uppercase tracking-wide text-slate-400">Belépőkód</p>
 							<p class="mt-2 font-mono text-3xl font-extrabold tracking-[0.15em] text-violet-700 min-[400px]:text-5xl min-[400px]:tracking-[0.25em] sm:text-6xl">
 								{hs.session.join_code}
@@ -594,7 +669,7 @@
 					</div>
 
 					<div class="lg:col-span-2">
-						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
+						<div class="host-card rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<h2 class="flex items-center gap-2 text-lg font-bold">
 								<Users size={20} /> Játékosok ({activeParticipants.length})
 							</h2>
@@ -604,9 +679,10 @@
 								<ul class="mt-4 grid grid-cols-1 gap-2">
 									{#each listedParticipants as p (p.id)}
 										<li class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 {isInactive(p) ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white/10'}">
-											<span class="text-2xl {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
+											<PlayerAvatar avatar={p.avatar} size={36} headOnly class={isInactive(p) ? 'opacity-50 grayscale' : ''} />
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-semibold {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
+												{#if p.class_label}<span class="mt-0.5 block text-[10px] font-semibold uppercase tracking-wide text-violet-200">{p.class_label}</span>{/if}
 												{#if isInactive(p)}
 													<span class="mt-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400" title="A játékos régóta nem adott életjelet">
 														<Clock size={10} /> {inactiveLabel(p)}
@@ -647,7 +723,7 @@
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
 											<li class="flex max-w-full flex-wrap items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
-												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
+												<PlayerAvatar avatar={p.avatar} size={24} headOnly class="opacity-60 grayscale" />
 												<span class="min-w-0">
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
@@ -678,7 +754,7 @@
 			<!-- AKTÍV JÁTÉK -->
 			{:else if hs.session.status === 'active'}
 				{#if hs.session.mode === 'assigned'}
-					<div class="mb-6 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-5">
+					<div class="host-card mb-6 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-5">
 						<div class="flex flex-wrap items-center justify-between gap-4">
 							<div class="min-w-0 flex-1">
 								<h2 class="text-base font-bold">Megosztható link a résztvevőknek</h2>
@@ -690,6 +766,9 @@
 									<input class="input w-full min-w-0 !text-xs sm:w-auto sm:max-w-md sm:flex-1" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Megosztható link" />
 									<button type="button" class="btn-secondary !px-3 !py-2 !text-xs" onclick={copyLink} aria-label="Link másolása">
 										{#if copied}<Check size={15} class="text-emerald-600" /> Másolva{:else}<Copy size={15} /> Link másolása{/if}
+									</button>
+									<button type="button" class="btn-secondary !px-3 !py-2 !text-xs" onclick={() => (mailingOpen = true)}>
+										<Mail size={15} /> E-mail küldése
 									</button>
 								</div>
 							</div>
@@ -722,12 +801,12 @@
 									{/if}
 								</div>
 
-								<h2 class="mt-4 break-words text-2xl font-extrabold leading-snug tracking-[-0.015em] sm:text-4xl">{currentQuestion.question_text}</h2>
+								<h2 class="mt-4 break-words text-2xl font-extrabold leading-snug tracking-[-0.015em] sm:text-4xl"><RichText text={currentQuestion.question_text} /></h2>
 								{#if currentQuestion.media_url}
 									{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(currentQuestion.media_url) || currentQuestion.media_url.includes('/video/')}
 										<video controls src={currentQuestion.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
 									{:else}
-										<img src={currentQuestion.media_url} alt="Kérdés képe" class="mt-4 max-h-64 max-w-full rounded-xl object-contain" />
+										<QuestionImage src={currentQuestion.media_url} alt="Kérdés képe" style={currentQuestion.metadata?.media_style} size="md" class="mt-4" />
 									{/if}
 								{/if}
 
@@ -740,7 +819,7 @@
 														<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold {['bg-rose-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500'][i % 6]} text-white">
 															{i + 1}
 														</span>
-														<span class="min-w-0 break-words font-semibold text-slate-800">{option}</span>
+														<RichText text={option} class="min-w-0 break-words font-semibold text-slate-800" />
 														{#if isCorrectOption(i)}<Check size={18} class="shrink-0 text-emerald-600" />{/if}
 													</div>
 													<span class="shrink-0 text-sm font-bold text-slate-600">{currentQuestion.type === 'poll' ? `${countFor(i)} szavazat` : `${countFor(i)} db`}</span>
@@ -754,13 +833,13 @@
 								{:else if currentQuestion.type === 'fill_in_the_blank'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Elfogadott helyes válaszok</p>
-										<p class="mt-1 text-lg font-bold text-emerald-800">{currentQuestion.correct_answers.map(String).join(' / ')}</p>
+										<div class="mt-1 text-lg font-bold text-emerald-800"><RichText text={currentQuestion.correct_answers.map(String).join(' / ')} /></div>
 									</div>
 								{:else if currentQuestion.type === 'reorder'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes sorrend</p>
 										<ol class="mt-2 list-decimal space-y-1 pl-5 text-lg font-bold text-emerald-800">
-											{#each currentQuestion.options as item}<li>{item}</li>{/each}
+											{#each currentQuestion.options as item}<li><RichText text={item} /></li>{/each}
 										</ol>
 									</div>
 								{:else if currentQuestion.type === 'match'}
@@ -768,14 +847,14 @@
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Helyes párosítások</p>
 										<ul class="mt-2 space-y-1 text-emerald-800">
 											{#each (Array.isArray(currentQuestion.metadata?.pairs) ? currentQuestion.metadata.pairs : []) as pair}
-												<li class="font-semibold">{pair.left} → {pair.right}</li>
+												<li class="font-semibold"><RichText text={pair.left} /> → <RichText text={pair.right} /></li>
 											{/each}
 										</ul>
 									</div>
 								{:else if currentQuestion.type === 'drag_and_drop'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Megoldás</p>
-										<p class="mt-1 text-lg font-bold text-emerald-800">{String(currentQuestion.metadata?.template ?? '')}</p>
+										<div class="mt-1 text-lg font-bold text-emerald-800"><RichText text={String(currentQuestion.metadata?.template ?? '')} /></div>
 										<ol class="mt-2 list-decimal space-y-1 pl-5 text-emerald-800">
 											{#each (Array.isArray(currentQuestion.metadata?.blanks) ? currentQuestion.metadata.blanks : []) as b}
 												<li class="font-semibold">{Array.isArray(b) ? b.join(' / ') : b}</li>
@@ -797,13 +876,13 @@
 									<div class="mt-6 flex flex-wrap gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										{#each currentQuestion.options as option, i}
 											{@const ok = currentQuestion.correct_answers.some((c) => Number(c) === i)}
-											<span class="rounded-xl border-2 px-3 py-1.5 text-sm font-semibold {ok ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-200 bg-white text-slate-500'}">{option}</span>
+											<span class="rounded-xl border-2 px-3 py-1.5 text-sm font-semibold {ok ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-200 bg-white text-slate-500'}"><RichText text={option} /></span>
 										{/each}
 									</div>
 								{:else if currentQuestion.type === 'math_response'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Elfogadott helyes válaszok</p>
-										<p class="mt-1 text-lg font-bold text-emerald-800">{currentQuestion.correct_answers.map(String).join(' / ')}</p>
+										<div class="mt-1 text-lg font-bold text-emerald-800"><RichText text={currentQuestion.correct_answers.map(String).join(' / ')} /></div>
 									</div>
 								{:else if currentQuestion.type === 'graphing'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
@@ -826,7 +905,7 @@
 								{:else if currentQuestion.type === 'drop_down'}
 									<div class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Megoldás</p>
-										<p class="mt-1 text-lg font-bold text-emerald-800">{String(currentQuestion.metadata?.template ?? '')}</p>
+										<div class="mt-1 text-lg font-bold text-emerald-800"><RichText text={String(currentQuestion.metadata?.template ?? '')} /></div>
 										<ol class="mt-2 list-decimal space-y-1 pl-5 text-emerald-800">
 											{#each (Array.isArray(currentQuestion.metadata?.dropdown_blanks) ? currentQuestion.metadata.dropdown_blanks : []) as b}
 												<li class="font-semibold">{Array.isArray(b.accepted) ? b.accepted.join(' / ') : ''}</li>
@@ -837,7 +916,7 @@
 									<div class="relative mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
 										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Feliratozandó kép" class="block w-full" />
 										{#each (Array.isArray(currentQuestion.metadata?.labels) ? currentQuestion.metadata.labels : []) as label, li}
-											<span class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-600 bg-emerald-500 px-2 py-1 text-xs font-bold text-white shadow" style="left: {label.x}%; top: {label.y}%;">{li + 1}. {label.text}</span>
+											<span class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-600 bg-emerald-500 px-2 py-1 text-xs font-bold text-white shadow" style="left: {label.x}%; top: {label.y}%;">{li + 1}. <RichText text={String(label.text ?? '')} /></span>
 										{/each}
 									</div>
 								{:else if currentQuestion.type === 'discussion_board'}
@@ -851,14 +930,14 @@
 										<p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Részek és helyes válaszok</p>
 										<ol class="mt-2 space-y-2 text-emerald-800">
 											{#each mpParts as part, pi}
-												<li><span class="font-bold">{String.fromCharCode(65 + pi)}.</span> {part.question_text} <span class="font-semibold">→ {partAnswer(part)}</span></li>
+												<li><span class="font-bold">{String.fromCharCode(65 + pi)}.</span> <RichText text={part.question_text} /> <span class="font-semibold">→ <RichText text={partAnswer(part)} /></span></li>
 											{/each}
 										</ol>
 									</div>
 								{:else if currentQuestion.type === 'slide'}
 									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4">
 										<p class="text-xs font-bold uppercase tracking-wide text-violet-700">Információs dia</p>
-										<p class="mt-1 whitespace-pre-line text-slate-700">{currentQuestion.explanation ?? ''}</p>
+										<div class="mt-1 text-slate-700"><RichText text={currentQuestion.explanation ?? ''} /></div>
 									</div>
 								{:else}
 									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-slate-700">
@@ -935,7 +1014,7 @@
 								{/if}
 							</p>
 						{:else}
-							<div class="rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-10">
+							<div class="host-card rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-10">
 								<p class="text-lg font-semibold">Minden kérdés elhangzott.</p>
 								<p class="mt-1 text-sm text-slate-400">Zárd le a játékot a jobb felső gombbal, vagy lépj tovább.</p>
 							</div>
@@ -943,10 +1022,10 @@
 					</div>
 
 					<div class="space-y-5">
-						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
+						<div class="host-card rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<Leaderboard entries={leaderboard} title="Élő ranglista" />
 						</div>
-						<div class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
+						<div class="host-card rounded-3xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-6">
 							<h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Játékosok ({activeParticipants.length})</h3>
 							{#if activeParticipants.length === 0}
 								<p class="text-sm text-slate-400">Még nincs játékos.</p>
@@ -954,9 +1033,10 @@
 								<ul class="space-y-2">
 									{#each listedParticipants as p (p.id)}
 										<li class="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
-											<span class="text-lg {isInactive(p) ? 'opacity-50 grayscale' : ''}">{avatarEmoji(p.avatar)}</span>
+											<PlayerAvatar avatar={p.avatar} size={28} headOnly class={isInactive(p) ? 'opacity-50 grayscale' : ''} />
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium {isInactive(p) ? 'text-slate-400' : ''}">{p.nickname}</span>
+												{#if p.class_label}<span class="mt-0.5 block text-[10px] font-semibold uppercase tracking-wide text-violet-200">{p.class_label}</span>{/if}
 												{#if isInactive(p)}
 													<span class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-400" title="A játékos régóta nem adott életjelet">
 														<Clock size={9} /> {inactiveLabel(p)}
@@ -1001,7 +1081,7 @@
 									<ul class="mt-2 flex flex-wrap gap-2">
 										{#each kickedParticipants as p (p.id)}
 											<li class="flex max-w-full flex-wrap items-center gap-2 rounded-xl bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-100 ring-1 ring-rose-400/25">
-												<span aria-hidden="true" class="opacity-60 grayscale">{avatarEmoji(p.avatar)}</span>
+												<PlayerAvatar avatar={p.avatar} size={24} headOnly class="opacity-60 grayscale" />
 												<span class="min-w-0">
 													<span class="block font-semibold line-through decoration-rose-300/80 decoration-2">{p.nickname}</span>
 													{#if p.kicked_at || p.kick_reason}
@@ -1031,7 +1111,7 @@
 
 			<!-- BEFEJEZETT -->
 			{:else}
-				<div class="rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-8">
+				<div class="host-card rounded-3xl bg-white/5 p-5 text-center ring-1 ring-white/10 sm:p-8">
 					<Trophy class="mx-auto text-amber-400" size={48} />
 					<h2 class="mt-3 text-2xl font-extrabold sm:text-3xl">Vége a játéknak!</h2>
 					<p class="mt-1 text-slate-400">Íme a legjobb {Math.min(3, activeParticipants.length)} játékos:</p>
@@ -1041,7 +1121,7 @@
 							{#each activeParticipants.slice(0, 3) as p, i}
 								<div class="w-full rounded-2xl bg-white/10 p-5 sm:w-56">
 									<p class="text-3xl">{['🥇', '🥈', '🥉'][i]}</p>
-									<p class="mt-2 text-3xl">{avatarEmoji(p.avatar)}</p>
+									<div class="mt-2 flex justify-center"><PlayerAvatar avatar={p.avatar} size={64} headOnly /></div>
 									<p class="mt-1 truncate font-bold">{p.nickname}</p>
 									<p class="text-violet-300 font-semibold">{p.score} pont</p>
 								</div>
@@ -1063,4 +1143,7 @@
 			{/if}
 		{/if}
 	</main>
+	{#if mailingOpen && hs}
+		<SendHomeworkModal session={hs.session} quizTitle={hs.quiz.title} onclose={() => (mailingOpen = false)} />
+	{/if}
 </div>

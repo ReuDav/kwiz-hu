@@ -37,6 +37,7 @@ $participants = [];
 $activeCount = 0;
 foreach ($stmt->fetchAll() as $row) {
     $powerups = json_decode((string) ($row['powerups_json'] ?? '[]'), true);
+    $powerups = is_array($powerups) ? array_values(array_filter($powerups, 'is_string')) : [];
     $isKicked = (int) $row['is_kicked'] === 1;
     if (!$isKicked) {
         $activeCount++;
@@ -45,10 +46,13 @@ foreach ($stmt->fetchAll() as $row) {
         'id' => (int) $row['id'],
         'nickname' => (string) $row['nickname'],
         'avatar' => (string) $row['avatar'],
+        'class_grade' => isset($row['class_grade']) && $row['class_grade'] !== null && $row['class_grade'] !== '' ? (string) $row['class_grade'] : null,
+        'class_track' => isset($row['class_track']) && $row['class_track'] !== null && $row['class_track'] !== '' ? (string) $row['class_track'] : null,
+        'class_label' => class_label(isset($row['class_grade']) ? (string) $row['class_grade'] : null, isset($row['class_track']) ? (string) $row['class_track'] : null),
         'score' => (int) $row['score'],
         'streak' => (int) $row['streak'],
         'current_question_index' => (int) $row['current_question_index'],
-        'powerups' => is_array($powerups) ? array_values($powerups) : [],
+        'powerups' => $powerups,
         'is_kicked' => $isKicked,
         'kicked_at' => $isKicked ? iso_utc($row['kicked_at'] !== null ? (string) $row['kicked_at'] : null) : null,
         'kick_reason' => $isKicked && $row['kick_reason'] !== null && $row['kick_reason'] !== '' ? (string) $row['kick_reason'] : null,
@@ -81,6 +85,25 @@ if ($currentQuestion !== null) {
 $optionCountsOut = [];
 $optionCountsOut = (object) $optionCounts;
 
+// Szabályszegések (teljes képernyő elhagyása, vizsgálati eszköz) a játékosokhoz
+$violations = [];
+try {
+    $vStmt = $db->prepare('SELECT v.id, v.participant_id, v.kind, v.occurred_at, p.nickname, p.avatar FROM participant_violations v JOIN participants p ON p.id = v.participant_id WHERE v.session_id = ? ORDER BY v.id DESC LIMIT 100');
+    $vStmt->execute([$id]);
+    foreach ($vStmt->fetchAll() as $v) {
+        $violations[] = [
+            'id' => (int) $v['id'],
+            'participant_id' => (int) $v['participant_id'],
+            'nickname' => (string) $v['nickname'],
+            'avatar' => (string) $v['avatar'],
+            'kind' => (string) $v['kind'],
+            'occurred_at' => iso_utc($v['occurred_at'] !== null ? (string) $v['occurred_at'] : null),
+        ];
+    }
+} catch (Throwable $e) {
+    $violations = [];
+}
+
 Response::ok([
     'session' => $session,
     'quiz' => [
@@ -89,6 +112,7 @@ Response::ok([
         'questions' => $questions,
     ],
     'participants' => $participants,
+    'violations' => $violations,
     'stats' => [
         'question_index' => $questionIndex,
         'answered' => $answered,

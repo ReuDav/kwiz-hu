@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { LeaderboardEntry } from '$lib/types';
-	import { avatarEmoji } from '$lib/avatars';
+	import PlayerAvatar from '$components/PlayerAvatar.svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 
@@ -27,7 +27,7 @@
 					<span class="w-7 text-center text-sm font-bold text-slate-500">
 						{entry.rank <= 3 ? medals[entry.rank - 1] : entry.rank}
 					</span>
-					<span class="text-xl">{avatarEmoji(entry.avatar)}</span>
+					<PlayerAvatar avatar={entry.avatar} size={28} headOnly />
 					<span class="min-w-0 flex-1 truncate font-semibold text-slate-800">{entry.nickname}</span>
 					<span class="tabular-nums font-bold text-violet-700">{entry.score}</span>
 				</li>

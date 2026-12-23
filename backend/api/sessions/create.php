@@ -31,6 +31,8 @@ $settings = [
     'game_style' => $gameStyle,
     'show_correct_after' => array_key_exists('show_correct_after', $body) ? (bool) $body['show_correct_after'] : true,
     'powerups' => $gameStyle === 'classic' && (array_key_exists('powerups', $body) ? (bool) $body['powerups'] : true),
+    // Saját osztály részére: a belépőnél osztály és tagozat választó jelenik meg.
+    'own_class' => $mode === 'assigned' && (bool) ($body['own_class'] ?? false),
 ];
 
 // Kiadott (aszinkron) munkamenet határideje

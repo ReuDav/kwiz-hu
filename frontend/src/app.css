@@ -554,6 +554,30 @@
 	color: oklch(0.96 0.01 95);
 	border-color: oklch(1 0 0 / 0.42);
 }
+/* E-mail küldő felugró ablak: mindig világos papír kártya (a sötét hoszt nézetben is). */
+.mail-modal {
+	background-color: var(--surface);
+	color: var(--ink);
+	border-color: var(--line);
+}
+.mail-modal .input {
+	background-color: var(--surface);
+	color: var(--ink);
+	border-color: var(--line-strong);
+}
+.mail-modal .btn-secondary {
+	background-color: var(--surface);
+	color: var(--ink);
+	border-color: var(--line-strong);
+}
+/* Hoszt kártyák: saját hover-effekt (finom emelés lime szegéllyel, forgás nélkül). */
+.host-card {
+	transition:
+		transform 0.24s var(--ease-soft),
+		box-shadow 0.24s var(--ease-soft),
+		background-color 0.22s var(--ease-soft),
+		border-color 0.22s var(--ease-soft);
+}
 
 /* Érintéses eszközön nagyobb célterületek (44px, primary 48px) */
 @media (pointer: coarse) {
@@ -588,8 +612,8 @@
 	:where(button, a[href], [role='button'], summary):not(:disabled):not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-ghost):not(.btn-still):hover {
 		animation: hover-boing 0.44s var(--ease-boing);
 	}
-	/* Kártya: lift and tilt. */
-	.card:hover {
+	/* Kártya: lift and tilt – csak a főoldalon. */
+	.home-page .card:hover {
 		transform: translateY(-5px) rotate(var(--tilt));
 		box-shadow: 0 18px 34px -18px oklch(0.21 0.03 290 / 0.55), 0 2px 0 oklch(0.21 0.03 290 / 0.08);
 		animation: card-wobble 0.52s var(--ease-boing);
@@ -626,6 +650,25 @@
 		box-shadow: 0 4px 0 -1px color-mix(in oklch, var(--ink) 22%, transparent);
 		transform: translateY(-2px) rotate(-2deg) scale(1.05);
 		animation: btn-ghost-hop 0.42s var(--ease-boing);
+	}
+	/* Menü linkjei: más hover – letisztult pirula, forgás és pattogás nélkül. */
+	.site-nav a.btn-ghost:not(.bg-white):hover,
+	.site-nav button.btn-ghost:not(:disabled):hover {
+		background-color: color-mix(in oklch, var(--accent) 62%, var(--surface));
+		color: var(--ink);
+		transform: translateY(-1px);
+		box-shadow: inset 0 0 0 1.5px var(--accent-line);
+		animation: none;
+	}
+	/* Hoszt kártyái: más hover – finom emelés és lime szegély, forgás nélkül. */
+	.host-card:hover {
+		transform: translateY(-2px);
+		background-color: oklch(0.27 0.03 290);
+		box-shadow: 0 0 0 1.5px oklch(0.86 0.2 118 / 0.6), 0 16px 32px -20px oklch(0 0 0 / 0.7);
+	}
+	.host-card--light:hover {
+		background-color: var(--surface);
+		box-shadow: 0 0 0 2px var(--accent-line), 0 18px 34px -20px oklch(0.21 0.03 290 / 0.45);
 	}
 	/* Válaszcsempe: rugós emelés. */
 	.btn-still:not(:disabled):hover {
@@ -698,12 +741,14 @@
 	summary,
 	tr,
 	[role='button'],
-	.card {
+	.card,
+	.host-card {
 		transition: none;
 	}
 	button:hover,
 	button:active,
-	.card:hover {
+	.card:hover,
+	.host-card:hover {
 		transform: none;
 	}
 	.btn-primary::before,
@@ -711,4 +756,107 @@
 	.btn-danger::before {
 		transition: none;
 	}
+}
+
+/* Kódrészletek és nyers szöveg (RichText): a HTML nem fut le, szövegként látszik. */
+.rich-text { display: inline; }
+.rich-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rich-inline {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+	font-size: 0.92em;
+	font-weight: 600;
+	background-color: oklch(0.21 0.03 290 / 0.08);
+	border-radius: 6px;
+	padding: 0.08em 0.35em;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+.rich-block { display: block; margin: 0.5rem 0; max-width: 100%; }
+.rich-pre {
+	display: block;
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: 14px;
+	background-color: oklch(0.21 0.03 290 / 0.07);
+	border: 1.5px solid oklch(0.21 0.03 290 / 0.16);
+	color: oklch(0.21 0.03 290);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+	font-size: 0.86em;
+	font-weight: 500;
+	line-height: 1.55;
+	letter-spacing: 0;
+	text-align: left;
+	white-space: pre;
+	overflow-x: auto;
+	tab-size: 4;
+	max-width: 100%;
+}
+.rich-pre code { font: inherit; letter-spacing: inherit; }
+
+/* Kérdéskép megjelenítési stílusok: Teljes kép, Kitöltés, Nyújtás, Természetes méret. */
+.qmedia { display: block; max-width: 100%; }
+.qmedia-contain { display: flex; justify-content: center; }
+.qmedia-contain img {
+	display: block;
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 12rem;
+	border-radius: 16px;
+	object-fit: contain;
+}
+.qmedia-contain.qmedia-md img { max-height: 16rem; }
+.qmedia-contain.qmedia-lg img { max-height: 18rem; }
+.qmedia-frame {
+	display: block;
+	width: 100%;
+	overflow: hidden;
+	border-radius: 16px;
+	border: 1.5px solid oklch(0.21 0.03 290 / 0.12);
+	background-color: oklch(0.21 0.03 290 / 0.06);
+}
+.qmedia-frame img { display: block; width: 100%; height: 100%; }
+.qmedia-frame.qmedia-sm { height: 9rem; }
+.qmedia-frame.qmedia-md { height: 12rem; }
+.qmedia-frame.qmedia-lg { height: 14rem; }
+@media (min-width: 640px) {
+	.qmedia-contain.qmedia-md img { max-height: 18rem; }
+	.qmedia-contain.qmedia-lg img { max-height: 22rem; }
+	.qmedia-frame.qmedia-sm { height: 12rem; }
+	.qmedia-frame.qmedia-md { height: 16rem; }
+	.qmedia-frame.qmedia-lg { height: 20rem; }
+}
+.qmedia-cover img { object-fit: cover; object-position: center; }
+.qmedia-fill img { object-fit: fill; }
+.qmedia-scale-down img { object-fit: scale-down; object-position: center; }
+
+/* Játékos védelem: kijelölés tiltása, láthatatlan takaró a kérdés, kód és kép fölött. */
+.play-root,
+.play-root * {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+.play-root input,
+.play-root textarea {
+	-webkit-user-select: text;
+	user-select: text;
+}
+.play-root img {
+	-webkit-user-drag: none;
+}
+.select-guard {
+	position: relative;
+}
+.select-guard::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	background: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	cursor: default;
 }

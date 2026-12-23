@@ -2,11 +2,11 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError, API_BASE } from '$lib/api';
+	import { api, ApiError, downloadWithAuth } from '$lib/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import type { AnswerValue, Report, ReportQuestion, ReportPlayer } from '$lib/types';
 	import { MANUAL_TYPES } from '$lib/questions';
-	import { avatarEmoji } from '$lib/avatars';
+	import PlayerAvatar from '$components/PlayerAvatar.svelte';
 	import {
 		ArrowLeft,
 		Download,
@@ -28,6 +28,8 @@
 	let gradeValues = $state<Record<string, number>>({});
 	let gradingKey = $state('');
 	let gradeMsg = $state('');
+	let exportBusy = $state('');
+	let exportMsg = $state('');
 
 	onMount(async () => {
 		auth.init();
@@ -53,9 +55,27 @@
 		}
 	}
 
-	const exportUrl = $derived(
-		`${API_BASE}/reports/export.php?session_id=${sessionId}&token=${encodeURIComponent(auth.token ?? '')}`
-	);
+	async function exportExcel(participantId?: number) {
+		if (exportBusy) return;
+		exportBusy = participantId ? `p${participantId}` : 'all';
+		exportMsg = '';
+		try {
+			const suffix = participantId ? `&participant_id=${participantId}` : '';
+			const name = participantId
+				? `riport_session_${sessionId}_jatekos_${participantId}.xlsx`
+				: `riport_session_${sessionId}_osszes.xlsx`;
+			await downloadWithAuth(`/reports/export.php?session_id=${sessionId}${suffix}`, name);
+		} catch (e) {
+			exportMsg = e instanceof ApiError ? e.message : 'Nem sikerült az Excel export.';
+		} finally {
+			exportBusy = '';
+		}
+	}
+
+	function sec(ms: number | null | undefined): string {
+		if (ms === null || ms === undefined) return '–';
+		return (ms / 1000).toFixed(2).replace('.', ',') + ' mp';
+	}
 
 	function cellOf(player: ReportPlayer, question: ReportQuestion) {
 		return player.cells[`q${question.id}`] ?? null;
@@ -169,10 +189,17 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<button type="button" class="btn-secondary" onclick={load}><RefreshCw size={16} /> Frissítés</button>
 			{#if report}
-				<a href={exportUrl} class="btn-primary" download><Download size={16} /> CSV export</a>
+				<button type="button" class="btn-primary" onclick={() => exportExcel()} disabled={exportBusy === 'all'}>
+					{#if exportBusy === 'all'}<LoaderCircle class="animate-spin" size={16} />{:else}<Download size={16} />{/if}
+					Excel export (összes)
+				</button>
 			{/if}
 		</div>
 	</div>
+
+	{#if exportMsg}
+		<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{exportMsg}</p>
+	{/if}
 
 	{#if loading}
 		<div class="flex justify-center py-20 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
@@ -194,7 +221,7 @@
 				{#each podiumOrder as player (player.participant_id)}
 					<div class="card flex flex-col items-center p-5 text-center {player.rank === 1 ? 'sm:order-2 sm:pb-8 ring-2 ring-amber-300' : player.rank === 2 ? 'sm:order-1' : 'sm:order-3'}">
 						<p class="text-4xl">{medal(player.rank)}</p>
-						<p class="mt-2 text-5xl">{avatarEmoji(player.avatar)}</p>
+						<div class="mt-2 flex justify-center"><PlayerAvatar avatar={player.avatar} size={72} headOnly /></div>
 						<p class="mt-2 w-full truncate text-lg font-bold text-slate-900">{player.nickname}</p>
 						<p class="text-2xl font-extrabold text-violet-700">{player.score}</p>
 						<p class="text-xs text-slate-500">pont · {player.accuracy}% pontosság</p>
@@ -248,6 +275,7 @@
 							<th class="sticky left-0 z-10 bg-slate-50 px-4 py-3">Játékos</th>
 							<th class="px-3 py-3 text-right">Pont</th>
 							<th class="px-3 py-3 text-right">Pontosság</th>
+							<th class="px-3 py-3 text-right">Átlag idő</th>
 							{#each report.questions as q, i}
 								<th class="px-3 py-3 text-center" title={q.question_text}>
 									K{i + 1}
@@ -258,7 +286,7 @@
 					<tbody>
 						{#if report.players.length === 0}
 							<tr>
-								<td colspan={3 + report.questions.length} class="px-4 py-10 text-center text-slate-400">Nincs résztvevő.</td>
+								<td colspan={4 + report.questions.length} class="px-4 py-10 text-center text-slate-400">Nincs résztvevő.</td>
 							</tr>
 						{/if}
 						{#each report.players as player (player.participant_id)}
@@ -266,15 +294,16 @@
 								<td class="sticky left-0 z-10 bg-white px-4 py-3 hover:bg-slate-50">
 									<div class="flex items-center gap-2">
 										<span class="w-5 text-center text-xs font-bold text-slate-400">{player.rank}.</span>
-										<span class="text-lg">{avatarEmoji(player.avatar)}</span>
-										<span class="font-semibold text-slate-800">{player.nickname}</span>
+										<PlayerAvatar avatar={player.avatar} size={28} headOnly />
+										<span class="font-semibold text-slate-800">{player.nickname}</span>{#if player.class_label}<span class="ml-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 ring-1 ring-violet-200/70">{player.class_label}</span>{/if}
 									</div>
 								</td>
 								<td class="px-3 py-3 text-right font-bold tabular-nums text-violet-700">{player.score}</td>
 								<td class="px-3 py-3 text-right tabular-nums text-slate-600">{player.accuracy}%</td>
+								<td class="px-3 py-3 text-right tabular-nums text-slate-600">{sec(player.avg_time_ms)}</td>
 								{#each report.questions as q}
 									{@const cell = cellOf(player, q)}
-									<td class="px-3 py-3 text-center" title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont)` : 'Nincs válasz'}>
+									<td class="px-3 py-2 text-center" title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont, ${sec(cell.time_ms)})` : 'Nincs válasz'}>
 										{#if cell === null}
 											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><Minus size={14} /></span>
 										{:else if cell.is_correct === null}
@@ -283,6 +312,9 @@
 											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Check size={16} /></span>
 										{:else}
 											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-rose-100 text-rose-700"><X size={16} /></span>
+										{/if}
+										{#if cell !== null}
+											<span class="mt-0.5 block text-[10px] font-semibold tabular-nums text-slate-500">{sec(cell.time_ms)}</span>
 										{/if}
 									</td>
 								{/each}
@@ -302,18 +334,18 @@
 							<li class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
 								<div class="flex items-center gap-2.5">
 									<span class="w-6 shrink-0 text-center text-sm font-bold tabular-nums text-slate-500">{player.rank}.</span>
-									<span class="text-2xl" aria-hidden="true">{avatarEmoji(player.avatar)}</span>
-									<span class="min-w-0 flex-1 break-words text-base font-bold text-slate-900">{player.nickname}</span>
+									<PlayerAvatar avatar={player.avatar} size={32} headOnly />
+									<span class="min-w-0 flex-1 break-words text-base font-bold text-slate-900">{player.nickname}{#if player.class_label} <span class="ml-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 align-middle text-[11px] font-bold text-violet-700 ring-1 ring-violet-200/70">{player.class_label}</span>{/if}</span>
 									<span class="shrink-0 text-xl font-extrabold tabular-nums text-violet-700">{player.score} <span class="text-xs font-semibold text-slate-500">pont</span></span>
 								</div>
-								<p class="mt-1.5 text-sm text-slate-600">Pontosság: <span class="font-semibold tabular-nums text-slate-900">{player.accuracy}%</span></p>
+								<p class="mt-1.5 text-sm text-slate-600">Pontosság: <span class="font-semibold tabular-nums text-slate-900">{player.accuracy}%</span> · Átlag idő: <span class="font-semibold tabular-nums text-slate-900">{sec(player.avg_time_ms)}</span></p>
 								{#if report.questions.length > 0}
 									<ul class="mt-3 flex flex-wrap gap-1.5">
 										{#each report.questions as q, i}
 											{@const cell = cellOf(player, q)}
 											<li
 												class="inline-flex items-center gap-1.5 rounded-xl border bg-white px-2.5 py-1.5 text-xs font-semibold {cell === null ? 'border-slate-200 text-slate-500' : cell.is_correct === null ? 'border-slate-200 text-violet-700' : cell.is_correct ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'}"
-												title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont)` : 'Nincs válasz'}
+												title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont, ${sec(cell.time_ms)})` : 'Nincs válasz'}
 											>
 												<span class="tabular-nums">K{i + 1}</span>
 												{#if cell === null}
@@ -325,6 +357,9 @@
 												{:else}
 													<X size={14} aria-label="Rossz" />
 												{/if}
+												{#if cell !== null}
+													<span class="tabular-nums text-[10px] opacity-80">{sec(cell.time_ms)}</span>
+												{/if}
 											</li>
 										{/each}
 									</ul>
@@ -335,6 +370,40 @@
 				{/if}
 			</div>
 		</div>
+
+		<!-- Részletes válaszidők -->
+		{#if report.players.length > 0}
+			<div class="card mt-6 p-4 sm:p-5">
+				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Részletes válaszidők</h2>
+				<p class="mt-1 text-xs text-slate-500">Kinek hány másodperc kellett egy kérdés megválaszolásához (2 tizedes pontosság). A „–” azt jelenti, hogy nem válaszolt.</p>
+				<div class="mt-4 space-y-4">
+					{#each report.players as player (player.participant_id)}
+						<div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+							<div class="flex flex-wrap items-center gap-2.5">
+								<PlayerAvatar avatar={player.avatar} size={28} headOnly />
+								<span class="min-w-0 flex-1 truncate font-bold text-slate-900">{player.rank}. {player.nickname}{#if player.class_label} <span class="ml-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 align-middle text-[11px] font-bold text-violet-700 ring-1 ring-violet-200/70">{player.class_label}</span>{/if}</span>
+								<span class="text-xs font-semibold text-slate-500">Átlag: <span class="tabular-nums text-slate-800">{sec(player.avg_time_ms)}</span></span>
+								<button type="button" class="btn-secondary !px-2.5 !py-1.5 !text-xs" disabled={exportBusy === `p${player.participant_id}`} onclick={() => exportExcel(player.participant_id)}>
+									{#if exportBusy === `p${player.participant_id}`}<LoaderCircle class="animate-spin" size={13} />{:else}<Download size={13} />{/if}
+									Excel
+								</button>
+							</div>
+							{#if report.questions.length > 0}
+								<ul class="mt-3 flex flex-wrap gap-1.5">
+									{#each report.questions as q, i}
+										{@const cell = cellOf(player, q)}
+										<li class="inline-flex items-center gap-1.5 rounded-lg bg-white px-2 py-1 text-xs ring-1 ring-slate-200" title={q.question_text}>
+											<span class="font-bold text-violet-700">K{i + 1}</span>
+											<span class="tabular-nums text-slate-700">{cell === null ? '–' : sec(cell.time_ms)}</span>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
 
 		<!-- Kézi pontozás -->
 		{@const manualQuestions = report.questions.filter((q) => MANUAL_TYPES.includes(q.type))}
@@ -354,7 +423,7 @@
 									{#if cell}
 										{@const media = mediaOf(cell.selected)}
 										<div class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-start">
-											<span class="text-xl">{avatarEmoji(player.avatar)}</span>
+											<PlayerAvatar avatar={player.avatar} size={28} headOnly />
 											<div class="min-w-0 flex-1">
 												<p class="text-sm font-semibold text-slate-800">{player.nickname}</p>
 												{#if q.type === 'open_ended' || q.type === 'fill_in_the_blank'}

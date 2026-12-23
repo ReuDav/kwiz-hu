@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { apiUpload, ApiError } from '$lib/api';
 	import { Upload, LoaderCircle, X, Image as ImageIcon, Film } from 'lucide-svelte';
+	import QuestionImage from '$components/QuestionImage.svelte';
 
 	let {
 		value = '',
 		onchange,
 		kind = 'image',
-		label = 'Kép feltöltése'
+		label = 'Kép feltöltése',
+		fit = 'contain'
 	}: {
 		value?: string;
 		onchange?: (url: string) => void;
 		kind?: 'image' | 'video' | 'any';
 		label?: string;
+		fit?: string;
 	} = $props();
 
 	let fileInput = $state<HTMLInputElement | undefined>();
@@ -77,7 +80,7 @@
 					<track kind="captions" />
 				</video>
 			{:else}
-				<img src={value} alt="Feltöltött kép" class="max-h-48 w-full rounded-lg object-contain" />
+				<QuestionImage src={value} alt="Feltöltött kép" style={fit} size="sm" class="w-full" />
 			{/if}
 			<div class="mt-2 flex flex-wrap items-center gap-2">
 				<button type="button" class="btn-secondary !px-3 !py-1.5 !text-xs" onclick={pickFile} disabled={uploading}>

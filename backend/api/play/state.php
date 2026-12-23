@@ -67,7 +67,9 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
     $stmt->execute([$sessionId, $participantId, (int) $question['id']]);
     $response = $stmt->fetch();
 
-    $timeLimitMs = (int) $question['time_limit'] * 1000;
+    $activeUse = Game::activePowerupUse($p, (int) $question['id']);
+    $timeFrozen = $activeUse !== null && ($activeUse['powerup'] ?? '') === 'time_freeze';
+    $timeLimitMs = (int) $question['time_limit'] * 1000 + ($timeFrozen ? Game::POWER_TIME_FREEZE_MS : 0);
     $remainingMs = $timeLimitMs;
     if ($startedAt !== null) {
         // Szünet alatt az időzítő áll: a szünet kezdetéig eltelt idő számít
@@ -87,9 +89,9 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
         $questionOut['poll_counts'] = (object) $poll['counts'];
         $questionOut['poll_total'] = $poll['total'];
     }
-    $activeUse = Game::activePowerupUse($p, (int) $question['id']);
-    $questionOut['hidden_options'] = ($activeUse !== null && $activeUse['powerup'] === 'fifty_fifty') ? array_values((array) ($activeUse['hidden'] ?? [])) : [];
-    $questionOut['double_points'] = ($activeUse !== null && $activeUse['powerup'] === 'double_points');
+    $questionOut['hidden_options'] = ($activeUse !== null && ($activeUse['powerup'] ?? '') === 'fifty_fifty') ? array_values((array) ($activeUse['hidden'] ?? [])) : [];
+    $questionOut['double_points'] = ($activeUse !== null && ($activeUse['powerup'] ?? '') === 'double_points');
+    $questionOut['active_power'] = $activeUse !== null ? (string) ($activeUse['powerup'] ?? '') : null;
     $questionOut['started_at'] = iso_utc($startedAt);
     $questionOut['remaining_ms'] = $remainingMs;
     $questionOut['paused'] = $isPaused && !$isRevealed;
@@ -149,6 +151,7 @@ Response::ok([
         'score' => (int) $p['score'],
         'streak' => (int) $p['streak'],
         'powerups' => $p['powerups'],
+        'bonus' => $p['bonus'],
         'current_question_index' => (int) $p['current_question_index'],
     ],
     'session' => [
@@ -172,6 +175,7 @@ Response::ok([
     ],
     'question' => $questionOut,
     'leaderboard' => Game::leaderboard($db, $sessionId, $participantId, 10),
+    'players' => Game::players($db, $sessionId, $participantId),
     'rank' => $rankInfo['rank'],
     'total_participants' => $rankInfo['total'],
     'review' => $review,

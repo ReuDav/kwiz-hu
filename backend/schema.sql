@@ -14,6 +14,8 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `discussion_likes`;
 DROP TABLE IF EXISTS `discussion_comments`;
 DROP TABLE IF EXISTS `discussion_posts`;
+DROP TABLE IF EXISTS `participant_group_members`;
+DROP TABLE IF EXISTS `participant_groups`;
 DROP TABLE IF EXISTS `rate_limits`;
 DROP TABLE IF EXISTS `password_resets`;
 DROP TABLE IF EXISTS `responses`;
@@ -90,7 +92,7 @@ CREATE TABLE `questions` (
 -- mode: live | assigned
 -- pace_type: player | instructor
 -- status: waiting | active | finished
--- settings_json: {"game_style":"classic|test","show_correct_after":true,"powerups":true}
+-- settings_json: {"game_style":"classic|test","show_correct_after":true,"powerups":true,"own_class":false}
 CREATE TABLE `sessions` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `quiz_id` INT UNSIGNED NOT NULL,
@@ -125,11 +127,13 @@ CREATE TABLE `participants` (
   `streak` INT NOT NULL DEFAULT 0,
   `current_question_index` INT NOT NULL DEFAULT 0,
   `question_started_at` DATETIME(3) NULL,
-  `powerups_json` JSON NULL,
+  `powerups_json` JSON NULL, -- bónusz és szuper képességek: {"progress":0,"choices":0,"strikes":0,"shield":0,"notice":null,"powers":["double_points","fifty_fifty","gift"]}
   `powerup_use_json` JSON NULL,
   `is_kicked` TINYINT(1) NOT NULL DEFAULT 0,
   `device_id` VARCHAR(64) NULL DEFAULT NULL,
   `device_banned` TINYINT(1) NOT NULL DEFAULT 0,
+  `class_grade` VARCHAR(10) NULL DEFAULT NULL, -- saját osztály: 9 | 10 | 11 | 12 | esti
+  `class_track` CHAR(1) NULL DEFAULT NULL, -- saját osztály tagozat: E | I (9. osztálynál csak E)
   `kicked_at` DATETIME NULL DEFAULT NULL,
   `kick_reason` VARCHAR(120) NULL DEFAULT NULL,
   `last_seen_at` DATETIME NULL,
@@ -223,4 +227,43 @@ CREATE TABLE `discussion_likes` (
   PRIMARY KEY (`post_id`, `participant_id`),
   CONSTRAINT `fk_discussion_likes_post` FOREIGN KEY (`post_id`) REFERENCES `discussion_posts` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_discussion_likes_participant` FOREIGN KEY (`participant_id`) REFERENCES `participants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 12. Csoportok (újrahasználható résztvevő-listák házi feladat kiküldéséhez)
+CREATE TABLE `participant_groups` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_participant_groups_user` (`user_id`),
+  CONSTRAINT `fk_participant_groups_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 13. Csoporttagok (név + e-mail cím)
+CREATE TABLE `participant_group_members` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `group_id` INT UNSIGNED NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `email` VARCHAR(190) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_group_members_group` (`group_id`),
+  CONSTRAINT `fk_group_members_group` FOREIGN KEY (`group_id`) REFERENCES `participant_groups` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. Játékos szabályszegések (teljes képernyő elhagyása, vizsgálati eszköz)
+CREATE TABLE `participant_violations` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `session_id` INT UNSIGNED NOT NULL,
+  `participant_id` INT UNSIGNED NOT NULL,
+  `kind` VARCHAR(20) NOT NULL DEFAULT 'fullscreen_exit',
+  `occurred_at` DATETIME(3) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_violations_session` (`session_id`, `id`),
+  KEY `idx_violations_participant` (`participant_id`),
+  CONSTRAINT `fk_violations_session` FOREIGN KEY (`session_id`) REFERENCES `sessions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_violations_participant` FOREIGN KEY (`participant_id`) REFERENCES `participants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

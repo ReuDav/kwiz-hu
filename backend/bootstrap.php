@@ -64,6 +64,7 @@ require_once __DIR__ . '/utils/Auth.php';
 require_once __DIR__ . '/utils/TotpService.php';
 require_once __DIR__ . '/utils/RateLimiter.php';
 require_once __DIR__ . '/utils/Mailer.php';
+require_once __DIR__ . '/utils/MailTemplates.php';
 require_once __DIR__ . '/utils/Quiz.php';
 require_once __DIR__ . '/services/OllamaService.php';
 require_once __DIR__ . '/services/QuizImportService.php';

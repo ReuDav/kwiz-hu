@@ -3,7 +3,9 @@
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api';
 	import { auth } from '$lib/stores/auth.svelte';
-	import type { GameStyle, QuizSummary, Session, SessionMode, SessionPace } from '$lib/types';
+	import GroupModal from '$components/GroupModal.svelte';
+	import SendHomeworkModal from '$components/SendHomeworkModal.svelte';
+	import type { GameStyle, ParticipantGroup, QuizSummary, Session, SessionMode, SessionPace } from '$lib/types';
 	import {
 		Plus,
 		Pencil,
@@ -23,7 +25,9 @@
 		Copy,
 		Check,
 		Layers,
-		BookOpen
+		BookOpen,
+		Search,
+		Mail
 	} from 'lucide-svelte';
 
 	let quizzes = $state<QuizSummary[]>([]);
@@ -39,9 +43,33 @@
 	let creating = $state(false);
 	let hostError = $state('');
 	let copiedSessionId = $state<number | null>(null);
+	let groups = $state<ParticipantGroup[]>([]);
+	let groupModalOpen = $state(false);
+	let editingGroup = $state<ParticipantGroup | null>(null);
+	let mailingSession = $state<Session | null>(null);
+	let ownClass = $state(false);
 
 	const activeSessions = $derived(sessions.filter((s) => s.status === 'active').length);
 	const totalPlayers = $derived(sessions.reduce((sum, s) => sum + (s.participant_count ?? 0), 0));
+
+	let sessionSearch = $state('');
+	const filteredSessions = $derived.by(() => {
+		const needle = sessionSearch.trim().toLowerCase();
+		if (!needle) return sessions;
+		return sessions.filter((s) => {
+			const date = s.created_at ? new Date(s.created_at).toLocaleString('hu-HU') : '';
+			const haystack = [
+				s.quiz_title ?? '',
+				s.join_code,
+				statusLabel(s.status),
+				date,
+				s.mode === 'assigned' ? 'kiadott' : 'élő',
+				s.pace_type === 'instructor' ? 'hoszt vezérelt' : 'játékos tempójú',
+				s.settings?.game_style === 'test' ? 'vizsga' : 'klasszikus'
+			];
+			return haystack.some((v) => v.toLowerCase().includes(needle));
+		});
+	});
 
 	onMount(async () => {
 		auth.init();
@@ -62,6 +90,10 @@
 			]);
 			quizzes = q.quizzes;
 			sessions = s.sessions;
+			// A csoportok hibája (pl. hiányzó tábla) ne törje el az irányítópultot.
+			groups = await api<{ groups: ParticipantGroup[] }>('/groups/list.php', { auth: true })
+				.then((g) => g.groups)
+				.catch(() => []);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) {
 				auth.logout();
@@ -80,6 +112,7 @@
 		pace = 'instructor';
 		gameStyle = 'classic';
 		expiresMinutes = 1440;
+		ownClass = false;
 		hostError = '';
 	}
 
@@ -96,7 +129,8 @@
 					mode,
 					pace_type: pace,
 					game_style: gameStyle,
-					expires_in_minutes: expiresMinutes
+					expires_in_minutes: expiresMinutes,
+					own_class: mode === 'assigned' ? ownClass : false
 				}
 			});
 			goto(`/host/${data.session.id}`);
@@ -124,6 +158,21 @@
 			await load();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : 'Nem sikerült törölni a munkamenetet.';
+		}
+	}
+
+	function openGroup(group: ParticipantGroup | null) {
+		editingGroup = group;
+		groupModalOpen = true;
+	}
+
+	async function deleteGroup(group: ParticipantGroup) {
+		if (!confirm(`Biztosan törlöd a(z) „${group.name}” csoportot? A tagok listája is törlődik.`)) return;
+		try {
+			await api(`/groups/delete.php?id=${group.id}`, { method: 'DELETE', auth: true });
+			await load();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : 'Nem sikerült törölni a csoportot.';
 		}
 	}
 
@@ -250,19 +299,92 @@
 			{/if}
 		</section>
 
-		<section class="mt-12">
-			<div class="mb-4 flex items-center gap-2">
-				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Munkamenetek</h2>
-				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">{sessions.length}</span>
+		<section class="mt-12" id="groups">
+			<div class="mb-4 flex flex-wrap items-center gap-2">
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Csoportok</h2>
+				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">{groups.length}</span>
+				<button type="button" class="btn-primary ml-auto !px-3 !py-2 !text-xs" onclick={() => openGroup(null)}>
+					<Plus size={14} /> Új csoport
+				</button>
 			</div>
+
+			{#if groups.length === 0}
+				<div class="card px-6 py-8 text-center text-slate-500">
+					Még nincs csoportod. Hozz létre egyet, hogy a házi feladatot egy kattintással elküldhesd a résztvevőknek.
+				</div>
+			{:else}
+				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+					{#each groups as group (group.id)}
+						<div class="card flex min-w-0 flex-col p-4 sm:p-5">
+							<div class="flex items-start gap-3">
+								<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={18} /></span>
+								<div class="min-w-0 flex-1">
+									<h3 class="truncate font-bold tracking-tight text-slate-900">{group.name}</h3>
+									<p class="mt-0.5 text-xs text-slate-500">{group.member_count} tag</p>
+								</div>
+							</div>
+							<ul class="mt-3 space-y-1 text-sm text-slate-600">
+								{#each group.members.slice(0, 3) as m}
+									<li class="truncate">{m.name} · {m.email}</li>
+								{/each}
+								{#if group.member_count > 3}<li class="text-xs text-slate-400">és további {group.member_count - 3} tag…</li>{/if}
+							</ul>
+							<div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100/80 pt-4">
+								<button type="button" class="btn-secondary !px-3.5 !py-2 !text-xs" onclick={() => openGroup(group)}>
+									<Pencil size={14} /> Szerkesztés
+								</button>
+								<button type="button" class="btn-ghost !ml-auto !px-2 text-rose-500 hover:!bg-rose-50 hover:!text-rose-600" onclick={() => deleteGroup(group)} aria-label="Csoport törlése" title="Csoport törlése">
+									<Trash2 size={16} />
+								</button>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+
+		<section class="mt-12">
+			<div class="mb-4 flex flex-wrap items-center gap-2">
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Munkamenetek</h2>
+				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">
+					{sessionSearch.trim() ? `${filteredSessions.length} / ${sessions.length}` : sessions.length}
+				</span>
+			</div>
+
+			{#if sessions.length > 0}
+				<div class="mb-4">
+					<label class="sr-only" for="session-search">Munkamenet keresése</label>
+					<div class="relative max-w-md">
+						<span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Search size={17} /></span>
+						<input
+							id="session-search"
+							class="input !py-2.5 !pl-10 !pr-10"
+							type="search"
+							placeholder="Keresés cím, belépőkód vagy dátum alapján…"
+							autocomplete="off"
+							bind:value={sessionSearch}
+						/>
+						{#if sessionSearch}
+							<button type="button" class="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Keresés törlése" onclick={() => (sessionSearch = '')}>
+								<X size={16} />
+							</button>
+						{/if}
+					</div>
+				</div>
+			{/if}
 
 			{#if sessions.length === 0}
 				<div class="card px-6 py-10 text-center text-slate-500">
 					Még nem indítottál munkamenetet. Nyomd meg egy kvíznél a „Hosztolás” gombot.
 				</div>
+			{:else if filteredSessions.length === 0}
+				<div class="card flex flex-col items-center gap-3 px-6 py-10 text-center text-slate-500">
+					<p>Nincs a keresésre találat.</p>
+					<button type="button" class="btn-secondary !px-3 !py-1.5 !text-xs" onclick={() => (sessionSearch = '')}>Keresés törlése</button>
+				</div>
 			{:else}
 				<div class="space-y-3">
-					{#each sessions as session (session.id)}
+					{#each filteredSessions as session (session.id)}
 						<div class="card flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_0_-1px_var(--accent)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:p-5">
 							<div class="min-w-0 w-full sm:flex-1">
 								<div class="flex flex-wrap items-center gap-2">
@@ -291,6 +413,9 @@
 										</span>
 										<button type="button" class="btn-secondary !px-2.5 !py-1 !text-xs" onclick={() => copyShareLink(session)}>
 											{#if copiedSessionId === session.id}<Check size={13} class="text-emerald-600" /> Link másolva{:else}<Copy size={13} /> Link másolása{/if}
+										</button>
+										<button type="button" class="btn-secondary !px-2.5 !py-1 !text-xs" onclick={() => (mailingSession = session)}>
+											<Mail size={13} /> E-mail küldése
 										</button>
 									</div>
 								{/if}
@@ -380,6 +505,13 @@
 							<option value={43200}>30 nap múlva</option>
 						</select>
 					</div>
+					<label class="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-slate-200/80 bg-white/60 p-3.5">
+						<input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent-line)]" bind:checked={ownClass} />
+						<span class="min-w-0">
+							<span class="block text-sm font-semibold text-slate-800">Saját osztály részére</span>
+							<span class="mt-0.5 block text-xs text-slate-500">A belépők a nevük alatt kiválasztják az osztályt (9–12 vagy Esti) és a tagozatot (E vagy I). 9. osztálynál csak E.</span>
+						</span>
+					</label>
 				{/if}
 
 				<div>
@@ -418,4 +550,12 @@
 			</div>
 		</div>
 	</div>
+{/if}
+
+{#if groupModalOpen}
+	<GroupModal group={editingGroup} onclose={() => (groupModalOpen = false)} onsaved={async () => { groupModalOpen = false; await load(); }} />
+{/if}
+
+{#if mailingSession}
+	<SendHomeworkModal session={mailingSession} onclose={() => (mailingSession = null)} />
 {/if}

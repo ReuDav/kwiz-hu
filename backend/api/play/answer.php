@@ -120,8 +120,11 @@ try {
         Response::error('Erre a kérdésre már válaszoltál.', 409);
     }
 
+    $activeUse = Game::activePowerupUse($fresh, $questionId);
+    $timeFrozen = $activeUse !== null && ($activeUse['powerup'] ?? '') === 'time_freeze';
+    $timeLimitMs = max(1, (int) $question['time_limit'] * 1000) + ($timeFrozen ? Game::POWER_TIME_FREEZE_MS : 0);
+    $effectiveLimitSec = (int) max(1, round($timeLimitMs / 1000));
     $elapsedMs = max(0.0, (microtime(true) * 1000.0) - utc_to_ms($startedAt));
-    $timeLimitMs = max(1, (int) $question['time_limit'] * 1000);
     $remainingMs = max(0.0, $timeLimitMs - $elapsedMs);
 
     if ($isTimeout) {
@@ -132,28 +135,36 @@ try {
     }
     $oldScore = (int) $fresh['score'];
     $oldStreak = (int) $fresh['streak'];
-    $powerups = $p['powerups'];
-    $gained = [];
-    $activeUse = Game::activePowerupUse($fresh, $questionId);
+    $bonus = Game::bonusStateFromRow($fresh);
+    $bonusAwarded = false;
     $doublePointsApplied = false;
+    $appliedPower = null;
 
-    	$points = 0;
+		$points = 0;
 	$newStreak = $oldStreak;
 
 	if ($isCorrect === null) {
 		// Szavazás, kézi értékelésű típusok, dia, beszélgetőtábla: nincs automatikus pont
 	} elseif ($isCorrect) {
 		$newStreak = $oldStreak + 1;
-		$points = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $newStreak, $gameStyle);
-		if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
-			$points *= 2;
-			$doublePointsApplied = true;
+		$points = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $newStreak, $gameStyle);
+		if ($activeUse !== null) {
+			if (($activeUse['powerup'] ?? '') === 'double_points') {
+				$points *= 2;
+				$doublePointsApplied = true;
+				$appliedPower = 'double_points';
+			} elseif (($activeUse['powerup'] ?? '') === 'supersonic' && $elapsedMs <= Game::POWER_SUPERSONIC_WINDOW_MS) {
+				$points = (int) round($points * Game::POWER_SUPERSONIC_MULTIPLIER);
+				$appliedPower = 'supersonic';
+			}
 		}
-		if ($powerupsEnabled && $newStreak > 0 && $newStreak % 3 === 0) {
-			$bonus = Game::randomPowerup($powerups);
-			if ($bonus !== null) {
-				$powerups[] = $bonus;
-				$gained[] = $bonus;
+		// Minden 3. helyes válasz után a játékos Strike vagy Pajzs bónuszt választhat.
+		if ($powerupsEnabled) {
+			$bonus['progress'] = (int) $bonus['progress'] + 1;
+			if ($bonus['progress'] >= 3) {
+				$bonus['progress'] = 0;
+				$bonus['choices'] = min(9, (int) $bonus['choices'] + 1);
+				$bonusAwarded = true;
 			}
 		}
 	} else {
@@ -190,11 +201,12 @@ try {
 			$ratio = Game::multiPartRatio($question, $selected);
 		}
 		if ($ratio > 0) {
-			$base = Game::calculatePoints((int) $question['points'], $remainingMs, (int) $question['time_limit'], $oldStreak, $gameStyle);
+			$base = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $oldStreak, $gameStyle);
 			$points = (int) round($base * $ratio);
-			if ($activeUse !== null && $activeUse['powerup'] === 'double_points') {
+			if ($activeUse !== null && ($activeUse['powerup'] ?? '') === 'double_points') {
 				$points *= 2;
 				$doublePointsApplied = true;
+				$appliedPower = 'double_points';
 			}
 		}
 		$newStreak = 0;
@@ -208,10 +220,10 @@ try {
     if ($isHostPaced) {
         // A hoszt lépteti a kérdéseket, a játékos saját mutatója nem változik
         $db->prepare('UPDATE participants SET score = ?, streak = ?, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
-            ->execute([$newScore, $newStreak, json_encode($powerups, JSON_UNESCAPED_UNICODE), now_utc(), $participantId]);
+            ->execute([$newScore, $newStreak, Game::bonusStateJson($bonus), now_utc(), $participantId]);
     } else {
         $db->prepare('UPDATE participants SET score = ?, streak = ?, current_question_index = ?, question_started_at = NULL, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
-            ->execute([$newScore, $newStreak, $nextIndex, json_encode($powerups, JSON_UNESCAPED_UNICODE), now_utc(), $participantId]);
+            ->execute([$newScore, $newStreak, $nextIndex, Game::bonusStateJson($bonus), now_utc(), $participantId]);
     }
 
     $isCorrectDb = $isCorrect === null ? null : ($isCorrect ? 1 : 0);
@@ -271,11 +283,14 @@ Response::ok([
     'poll_total' => $pollTotal,
     'points_earned' => $points,
     'double_points_applied' => $doublePointsApplied,
+    'applied_power' => $appliedPower,
     'score' => $newScore,
     'streak' => $newStreak,
     'rank' => $rankInfo['rank'],
     'total_participants' => $rankInfo['total'],
-    'powerups' => $powerups,
-    'powerups_gained' => $gained,
+    'powerups' => [],
+    'powerups_gained' => [],
+    'bonus' => $bonus,
+    'bonus_awarded' => $bonusAwarded,
     'finished_all_questions' => $isHostPaced ? false : $answeredAll,
 ]);
