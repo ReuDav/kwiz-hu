@@ -1089,6 +1089,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Játék – kwiz.hu</title>
+</svelte:head>
+
 <div class="play-root relative min-h-screen overflow-x-clip text-white">
 	<StartCountdown value={countdown} />
 	<!-- Felső sáv -->

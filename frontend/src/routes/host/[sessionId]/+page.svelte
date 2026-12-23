@@ -398,6 +398,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Hosztolás – kwiz.hu</title>
+</svelte:head>
+
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
 <div class="host-root relative min-h-screen overflow-x-clip text-white">
