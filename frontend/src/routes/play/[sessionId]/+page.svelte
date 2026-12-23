@@ -2073,8 +2073,8 @@
 					</div>
 				</div>
 
-				{#if game.session.powerups_enabled && !question.already_answered && isRevealableType(question.type)}
-					<div class="mt-4 flex flex-col items-center gap-2 text-xs">
+				{#if game.session.powerups_enabled && !question.already_answered && isRevealableType(question.type) && (doubleActive || usablePowerups.length > 0 || powerupError)}
+					<div class="mx-auto mt-4 flex w-fit max-w-full flex-col items-center gap-2 rounded-2xl bg-slate-950/75 px-4 py-3 text-xs ring-1 ring-white/10">
 						{#if doubleActive}
 							<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3 py-1.5 font-bold text-slate-900">
 								<Zap size={13} /> 2x pont aktív a kérdésre
@@ -2086,7 +2086,7 @@
 								{#each usablePowerups as pu}
 									<button
 										type="button"
-										class="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold text-amber-200 transition hover:bg-white/25 disabled:opacity-50"
+										class="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold text-amber-200 ring-1 ring-white/20 transition hover:bg-white/25 disabled:opacity-50"
 										disabled={powerupBusy || submitting || powerupUsedOnQuestion}
 										onclick={() => usePowerup(pu)}
 									>
