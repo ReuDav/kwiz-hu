@@ -15,20 +15,20 @@ final class Profanity
     private const EN = <<<'WORDS'
 nigger nigga niggas niggaz niggah nigguh niglet niglets nignog nignogs nigra nigras coon coons
 coonass coontown porchmonkey porchmonkeys mooncricket mooncrickets spic spics spick spicks wetback
-wetbacks beaner beaners greaser greasers chink chinks chinky gook gooks gooky gookie slope slopes
-slant slanteye slanteyes zipperhead zipperheads kike kikes kikey yid yids yiddo wop wops dago dagos
-guinea guineas polack polacks polak kraut krauts honky honkies honkey cracker crackers cracka
-crackas peckerwood peckerwoods towelhead towelheads raghead ragheads sandnigger sandniggers
-sandnigga sandniggas paki pakis currymuncher jap japs japie nip nips redskin redskins injun injuns
+wetbacks beaner beaners chinky gook gooks gooky gookie
+slanteye slanteyes zipperhead zipperheads kike kikes kikey yid yids yiddo wop wops dago dagos
+guinea guineas polack polacks polak kraut krauts honky honkies honkey
+cracka crackas peckerwood peckerwoods towelhead towelheads raghead ragheads sandnigger sandniggers
+sandnigga sandniggas paki pakis currymuncher jap japs japie redskin redskins injun injuns
 squaw squaws chingchong coolie coolies darkie darkies darky darkeys sambo sambos pickaninny
-pickaninnies groid groids mudshark mudsharks oreo oreos uncletom banana coconut abo abos boong
-boongs gyp gyppo gyppos gyppie didicoy pikey pikeys gypsy gypsies zigeuner zigeuners dunecoon
-cameljockey yellowperil brownie brownies cholo cholos tacohead tacoheads tacobender burritobender
+pickaninnies groid groids mudshark mudsharks uncletom abo abos boong
+boongs gyppo gyppos gyppie didicoy pikey pikeys zigeuner zigeuners dunecoon
+cameljockey yellowperil cholo cholos tacohead tacoheads tacobender burritobender
 beandip borderhopper borderjumper spearchucker spearchuckers jigaboo jigaboos jiggaboo jiggaboos
-coonhound coonhounds whitepower whitePride racewar ethniccleansing siegheil heilhitler gasthejews
+whitepower whitePride racewar ethniccleansing siegheil heilhitler gasthejews
 hitlerwasright kkk klan klansman klansmen neonazi neonazis nazi nazis nazism hitler hitlers
 hitlerite hitlerites fag fags faggot faggots fagged faggoty fagot fagots faggy dyke dykes bulldyke
-bulldykes tranny trannies shemale shemales queer queers poof poofs poofter poofters battyboy
+bulldykes tranny trannies shemale shemales queer queers poofter poofters battyboy
 battyboys sodomite sodomites homo homos lesbo lesbos dykey fudgepacker fudgepackers bumboy bumboys
 shirtlifter shirtlifters arsebandit arsebandits fuck fucks fucked fucker fuckers fucking fuckin
 fuckface fuckfaces fuckhead fuckheads fucktard fucktards fuckwit fuckwits fuckwad fuckwads fuckboy
@@ -51,7 +51,7 @@ dickface dickfaces dickwad dickwads dickweed dickweeds dickhole dickholes dickba
 pricks prickface bellend bellends knobhead knobheads knobend knobends wanker wankers wanking tosser
 tossers tosspot tosspots bugger buggers buggered bollocks bollocking shag shagging shagger shaggers
 slut sluts slutty sluttish slutface sluttiness whore whores whoring whoredom whoreface whorebag
-manwhore manwhores skank skanks skanky skankface tramp tramps thot thots thotty jizz jizzed jizzing
+manwhore manwhores skank skanks skanky skankface thot thots thotty jizz jizzed jizzing
 jizzface cum cumming cummer cumdump cumdumpster cumslut cumsluts cumshot cumshots cumbucket cumrag
 bukkake creampie creampies blowjob blowjobs handjob handjobs footjob footjobs rimjob rimjobs titjob
 titjobs boobjob boobjobs deepthroat deepthroats masturbate masturbates masturbating masturbation
@@ -67,7 +67,7 @@ boobs boob boobies boobface tits titties titty titfuck titfucker nipple nipples 
 clitoris clit clits clitty clitface labia vagina vaginas vajayjay cooch coochie penis penises penile
 phallus testicle testicles scrotum ballsack ballbag taint gooch sext sexting sexted sexts sexchat
 sexcam sexvideo sexvideos sexporn sexyporn hotsex hardcoreporn milf milfs gilf gilfs dilf dilfs
-jailbait jailbaits twink twinks twinkie bbc bigblackcock bigblackdick bigdick bigtits bigboobs
+jailbait jailbaits twink twinks bbc bigblackcock bigblackdick bigdick bigtits bigboobs
 bigcock bigass fatass fatasses lardass lardasses asscheek asscheeks assclap assclapping buttsex
 butthead buttheads buttface buttfaces buttfuck buttfucker buttmunch shitsex shitfuck fucksex sexfuck
 sextoy sexdoll sexdolls reversecowgirl doggystyle retard retards retarded retarding retardation tard
@@ -80,12 +80,12 @@ psychos psychopath psychopaths psychopathic schizo schizos maniac maniacs maniac
 creepy creeper terrorist terrorists terrorism isis alqaeda taliban jihadist jihadists suicidebomber
 massshooter massmurderer murderer murderers killyourself kys godie dropdead burninhell incel incels
 neckbeard neckbeards inceldom simp simps simping cuck cucks cuckold cuckolds soyboy soyboys
-snowflake snowflakes libtard libtards rightard rightards feminazi feminazis feminazism commie
+libtard libtards rightard rightards feminazi feminazis feminazism commie
 commies fascist fascists fascism pigface pighead pigheads dogface dogbreath bint bints slag slags
-slaggy scrub scrubs chav chavs pissant pissants shite shites shitey shitehead prannet prannets
+slaggy chav chavs pissant pissants shite shites shitey shitehead prannet prannets
 pillock pillocks plonker plonkers prat prats arsemonger fart farts fartface farting turd turds
 turdface turdbrain douche douches douchebag douchebags douchey douchebaggery douchecanoe scrote
-scrotes oldbag hags battleaxe kysfuck fuk fukk fukker fuka fukin fuking biatch biaatch stfu gtfo wtf
+scrotes oldbag hag hags battleaxe kysfuck fuk fukk fukker fuka fukin fuking biatch biaatch stfu gtfo wtf
 fuckyou fuckoff fuckall fuckstick fuckstain fucknugget fucknuggets shitlord shitbird shitcake
 shitstorm whorehouse whorehouses whoreslut rapeyou rapetrain rapeface rapewhore naziskin naziskins
 nazilover naziswine kysbitch kysyouslut killurself gofuckyourself slutbag slutbags slutbucket
