@@ -516,8 +516,9 @@
 		min-height: 44px;
 		min-width: 44px;
 	}
-	/* Hoszt oldal: minden gomb, ikongomb és link találati felülete legalább 44 px. */
-	.host-root :where(button, a[href]) {
+	/* Hoszt és játékos oldal: minden gomb, ikongomb és link találati felülete legalább 44 px. */
+	.host-root :where(button, a[href]),
+	.play-root :where(button, a[href]) {
 		min-height: 44px;
 		min-width: 44px;
 	}
