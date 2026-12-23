@@ -179,6 +179,10 @@
 	--shadow-card: 0 1px 2px oklch(0.21 0.03 290 / 0.07), 0 12px 26px -18px oklch(0.21 0.03 290 / 0.45);
 	--shadow-hard: 0 4px 0 oklch(0.21 0.03 290);
 	--shadow-float: 0 20px 50px -20px oklch(0.21 0.03 290 / 0.5);
+	/* Mozgás: rugós, finom easing-ek */
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--ease-soft: cubic-bezier(0.22, 0.8, 0.24, 1);
+	--ease-boing: cubic-bezier(0.34, 1.8, 0.45, 1);
 }
 
 @layer base {
@@ -207,15 +211,15 @@
 	tr,
 	[role='button'] {
 		transition:
-			transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
-			background-color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
-			border-color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
-			color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
-			box-shadow 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
-			opacity 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
+			transform 0.32s var(--ease-spring),
+			background-color 0.22s var(--ease-soft),
+			border-color 0.22s var(--ease-soft),
+			color 0.2s var(--ease-soft),
+			box-shadow 0.3s var(--ease-soft),
+			opacity 0.2s var(--ease-soft);
 	}
 	button:not(:disabled):not(.btn-still):active {
-		transform: scale(0.97);
+		transform: scale(0.95) translateY(1px);
 	}
 	:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
 		outline: 3px solid var(--accent-line);
@@ -234,10 +238,19 @@
 
 @layer components {
 	.card {
+		--tilt: -0.5deg;
 		background-color: var(--surface);
 		border: 2px solid var(--line);
 		border-radius: var(--r-card);
 		box-shadow: var(--shadow-card);
+		transition:
+			transform 0.36s var(--ease-spring),
+			box-shadow 0.34s var(--ease-soft),
+			border-color 0.22s var(--ease-soft),
+			background-color 0.22s var(--ease-soft);
+	}
+	.card:nth-child(even) {
+		--tilt: 0.5deg;
 	}
 
 	.btn-primary,
@@ -258,26 +271,53 @@
 		cursor: pointer;
 		white-space: nowrap;
 	}
+	/* Kitöltő sáv: a hoveren nem háttérszín vált, hanem balról beúszik a szín. */
+	.btn-primary,
+	.btn-secondary,
+	.btn-danger {
+		position: relative;
+		overflow: hidden;
+		isolation: isolate;
+	}
+	.btn-primary::before,
+	.btn-secondary::before,
+	.btn-danger::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		transform: scaleX(0);
+		transform-origin: left center;
+		transition: transform 0.38s var(--ease-spring);
+	}
+	.btn-primary::before {
+		background-color: var(--accent-ink);
+	}
+	.btn-secondary::before {
+		background-color: var(--accent);
+	}
+	.btn-danger::before {
+		background-color: var(--bad-ink);
+	}
 	.btn-primary {
 		background-color: var(--accent);
 		color: var(--accent-ink);
 		border: 2px solid var(--accent-ink);
 		box-shadow: var(--shadow-hard);
 	}
-	.btn-primary:not(:disabled):hover {
-		background-color: color-mix(in oklch, var(--accent) 86%, var(--ink));
-	}
 	.btn-primary:not(:disabled):active {
-		transform: translateY(3px);
+		transform: translateY(3px) scale(0.98);
 		box-shadow: 0 1px 0 var(--ink);
+		animation: none;
 	}
 	.btn-secondary {
 		background-color: var(--surface);
 		color: var(--ink);
 		border: 2px solid var(--line-strong);
 	}
-	.btn-secondary:not(:disabled):hover {
-		background-color: var(--surface-2);
+	.btn-secondary:not(:disabled):active {
+		transform: translateY(2px) scale(0.98);
+		animation: none;
 	}
 	.btn-danger {
 		background-color: var(--bad);
@@ -285,8 +325,10 @@
 		border: 2px solid var(--bad-ink);
 		box-shadow: 0 4px 0 var(--bad-ink);
 	}
-	.btn-danger:not(:disabled):hover {
-		background-color: color-mix(in oklch, var(--bad) 85%, black);
+	.btn-danger:not(:disabled):active {
+		transform: translateY(3px) scale(0.98);
+		box-shadow: 0 1px 0 var(--bad-ink);
+		animation: none;
 	}
 	.btn-ghost {
 		min-height: 44px;
@@ -297,9 +339,9 @@
 		border: 0;
 		font-weight: 600;
 	}
-	.btn-ghost:not(:disabled):hover {
-		background-color: color-mix(in oklch, var(--ink) 8%, transparent);
-		color: var(--ink);
+	.btn-ghost:not(:disabled):active {
+		transform: scale(0.95) translateY(1px);
+		animation: none;
 	}
 	:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost):disabled {
 		cursor: not-allowed;
@@ -441,34 +483,43 @@
 	border-radius: 50%;
 	opacity: 0.62;
 	background: radial-gradient(circle at 38% 36%, var(--blob-a, transparent), var(--blob-b, transparent) 58%, transparent 76%);
-	animation: blob-drift var(--dur, 30s) ease-in-out infinite alternate;
+	animation:
+		blob-drift var(--dur, 30s) ease-in-out infinite,
+		blob-hue var(--hue-dur, 22s) linear infinite;
 }
 .blob-1 {
 	top: -140px; left: -120px; width: 520px; height: 520px;
-	--blob-a: oklch(0.74 0.21 320); --blob-b: oklch(0.62 0.23 292); --dur: 28s;
+	--blob-a: oklch(0.74 0.21 320); --blob-b: oklch(0.62 0.23 292); --dur: 28s; --hue-dur: 21s;
 }
 .blob-2 {
 	top: -100px; right: -140px; width: 500px; height: 500px;
-	--blob-a: oklch(0.86 0.17 88); --blob-b: oklch(0.76 0.2 45); --dur: 36s;
+	--blob-a: oklch(0.86 0.17 88); --blob-b: oklch(0.76 0.2 45); --dur: 36s; --hue-dur: 27s;
 	animation-delay: -9s;
 }
 .blob-3 {
 	bottom: -190px; left: 18%; width: 560px; height: 560px;
-	--blob-a: oklch(0.82 0.15 200); --blob-b: oklch(0.68 0.17 240); --dur: 32s;
+	--blob-a: oklch(0.82 0.15 200); --blob-b: oklch(0.68 0.17 240); --dur: 32s; --hue-dur: 19s;
 	animation-delay: -16s;
 }
 .blob-4 {
 	bottom: -150px; right: 2%; width: 420px; height: 420px;
-	--blob-a: oklch(0.9 0.18 130); --blob-b: oklch(0.78 0.18 150); --dur: 40s;
+	--blob-a: oklch(0.9 0.18 130); --blob-b: oklch(0.78 0.18 150); --dur: 40s; --hue-dur: 25s;
 	animation-delay: -5s;
 }
 .blob-layer--dark .blob {
 	opacity: 0.34;
 }
+/* Zárt pálya: a pacák vég nélkül keringenek, közben a színük is körbefordul. */
 @keyframes blob-drift {
-	0% { transform: translate3d(0, 0, 0) scale(1); }
-	50% { transform: translate3d(56px, 40px, 0) scale(1.07); }
-	100% { transform: translate3d(-34px, 32px, 0) scale(0.96); }
+	0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+	25% { transform: translate3d(64px, 44px, 0) scale(1.09) rotate(9deg); }
+	50% { transform: translate3d(-26px, 72px, 0) scale(0.93) rotate(-7deg); }
+	75% { transform: translate3d(-60px, 16px, 0) scale(1.06) rotate(6deg); }
+}
+@keyframes blob-hue {
+	0% { filter: hue-rotate(0deg) saturate(1); }
+	50% { filter: hue-rotate(180deg) saturate(1.18); }
+	100% { filter: hue-rotate(360deg) saturate(1); }
 }
 @media (max-width: 640px) {
 	.blob-1, .blob-2, .blob-3, .blob-4 { width: 320px; height: 320px; }
@@ -531,6 +582,96 @@
 	}
 }
 
+/* --- Hover animációk: csak hoverképes és nem csökkentett mozgású eszközön --- */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	/* Bármely gomb, link, kapcsoló: rugós hopp. */
+	:where(button, a[href], [role='button'], summary):not(:disabled):not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-ghost):not(.btn-still):hover {
+		animation: hover-boing 0.44s var(--ease-boing);
+	}
+	/* Kártya: lift and tilt. */
+	.card:hover {
+		transform: translateY(-5px) rotate(var(--tilt));
+		box-shadow: 0 18px 34px -18px oklch(0.21 0.03 290 / 0.55), 0 2px 0 oklch(0.21 0.03 290 / 0.08);
+		animation: card-wobble 0.52s var(--ease-boing);
+	}
+	/* Primary: a tinta balról beúszik (square fill), a gomb megemelkedik és megbillen. */
+	.btn-primary:not(:disabled):hover {
+		color: var(--accent);
+		transform: translateY(-3px) rotate(-0.8deg);
+		box-shadow: 0 7px 0 var(--ink);
+		animation: btn-lift-left 0.46s var(--ease-boing);
+	}
+	.btn-primary:not(:disabled):hover::before {
+		transform: scaleX(1);
+	}
+	.btn-secondary:not(:disabled):hover {
+		color: var(--accent-ink);
+		transform: translateY(-3px) rotate(0.8deg);
+		box-shadow: 0 8px 18px -10px oklch(0.21 0.03 290 / 0.4);
+		animation: btn-lift-right 0.46s var(--ease-boing);
+	}
+	.btn-secondary:not(:disabled):hover::before {
+		transform: scaleX(1);
+	}
+	.btn-danger:not(:disabled):hover {
+		transform: translateY(-3px) rotate(-0.8deg);
+		box-shadow: 0 7px 0 var(--bad-ink);
+		animation: btn-lift-left 0.46s var(--ease-boing);
+	}
+	.btn-danger:not(:disabled):hover::before {
+		transform: scaleX(1);
+	}
+	.btn-ghost:not(:disabled):hover {
+		color: var(--ink);
+		box-shadow: 0 4px 0 -1px color-mix(in oklch, var(--ink) 22%, transparent);
+		transform: translateY(-2px) rotate(-2deg) scale(1.05);
+		animation: btn-ghost-hop 0.42s var(--ease-boing);
+	}
+	/* Válaszcsempe: rugós emelés. */
+	.btn-still:not(:disabled):hover {
+		transform: translateY(-3px) rotate(-0.7deg);
+		box-shadow: 0 6px 0 -2px oklch(0.21 0.03 290 / 0.28);
+		animation: btn-lift-still 0.44s var(--ease-boing);
+	}
+}
+@keyframes hover-boing {
+	0% { transform: translateY(0) scale(1) rotate(0deg); }
+	30% { transform: translateY(-5px) scale(1.05) rotate(-2deg); }
+	55% { transform: translateY(1px) scale(0.96) rotate(1.4deg); }
+	78% { transform: translateY(-2px) scale(1.015) rotate(-0.4deg); }
+	100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+@keyframes card-wobble {
+	0% { transform: translateY(0) rotate(0deg) scale(1); }
+	35% { transform: translateY(-8px) rotate(calc(var(--tilt) * 2.4)) scale(1.015); }
+	65% { transform: translateY(1px) rotate(calc(var(--tilt) * -1.6)) scale(0.99); }
+	100% { transform: translateY(-5px) rotate(var(--tilt)) scale(1.006); }
+}
+@keyframes btn-lift-left {
+	0% { transform: translateY(0) rotate(0deg) scale(1); }
+	35% { transform: translateY(-7px) rotate(-2.4deg) scale(1.05); }
+	65% { transform: translateY(1px) rotate(0.8deg) scale(0.98); }
+	100% { transform: translateY(-3px) rotate(-0.8deg) scale(1); }
+}
+@keyframes btn-lift-right {
+	0% { transform: translateY(0) rotate(0deg) scale(1); }
+	35% { transform: translateY(-7px) rotate(2.4deg) scale(1.05); }
+	65% { transform: translateY(1px) rotate(-0.8deg) scale(0.98); }
+	100% { transform: translateY(-3px) rotate(0.8deg) scale(1); }
+}
+@keyframes btn-ghost-hop {
+	0% { transform: translateY(0) rotate(0deg) scale(1); }
+	40% { transform: translateY(-6px) rotate(4deg) scale(1.12); }
+	70% { transform: translateY(1px) rotate(-3deg) scale(0.98); }
+	100% { transform: translateY(-2px) rotate(-2deg) scale(1.05); }
+}
+@keyframes btn-lift-still {
+	0% { transform: translateY(0) rotate(0deg) scale(1); }
+	35% { transform: translateY(-6px) rotate(-2deg) scale(1.025); }
+	65% { transform: translateY(1px) rotate(0.6deg) scale(0.99); }
+	100% { transform: translateY(-3px) rotate(-0.7deg) scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.blob,
 	.page-enter,
@@ -555,7 +696,13 @@
 		transition: none;
 	}
 	button:hover,
-	button:active {
+	button:active,
+	.card:hover {
 		transform: none;
+	}
+	.btn-primary::before,
+	.btn-secondary::before,
+	.btn-danger::before {
+		transition: none;
 	}
 }
