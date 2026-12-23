@@ -37,6 +37,11 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Új jelszó – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
 	<div class="card p-5 sm:p-8">
 		{#if success}
@@ -44,20 +49,20 @@
 				<span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
 					<CheckCircle2 size={26} />
 				</span>
-				<h1 class="mt-4 text-xl font-extrabold text-slate-900 sm:text-2xl">Jelszó megváltoztatva</h1>
+				<h1 class="mt-4 text-[1.75rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-3xl">Jelszó megváltoztatva</h1>
 				<p class="mt-2 text-sm text-slate-500">{success}</p>
 				<a href="/login" class="btn-primary mt-6 w-full">Belépés</a>
 			</div>
 		{:else if token === ''}
 			<div class="text-center">
-				<h1 class="text-xl font-extrabold text-slate-900 sm:text-2xl">Hiányzó token</h1>
+				<h1 class="text-[1.75rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-3xl">Hiányzó token</h1>
 				<p class="mt-2 text-sm text-slate-500">
 					A visszaállító link hiányos vagy érvénytelen. Kérj egy újat!
 				</p>
 				<a href="/forgot-password" class="btn-primary mt-6 w-full">Új link kérése</a>
 			</div>
 		{:else}
-			<h1 class="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+			<h1 class="flex items-center gap-2 text-[1.75rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-3xl">
 				<KeyRound class="shrink-0 text-violet-600" size={24} /> Új jelszó beállítása
 			</h1>
 			<p class="mt-1 text-sm text-slate-500">Adj meg egy új jelszót a fiókodhoz.</p>
@@ -91,7 +96,7 @@
 				</div>
 
 				{#if error}
-					<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 				{/if}
 
 				<button type="submit" class="btn-primary w-full" disabled={loading}>

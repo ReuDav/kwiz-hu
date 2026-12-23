@@ -158,6 +158,11 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Riport – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<a href="/dashboard" class="btn-ghost !px-2"><ArrowLeft size={16} /> Irányítópult</a>
@@ -172,10 +177,10 @@
 	{#if loading}
 		<div class="flex justify-center py-20 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
 	{:else if error}
-		<p class="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+		<p class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 	{:else if report}
 		<div class="mt-6">
-			<h1 class="break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{report.quiz.title}</h1>
+			<h1 class="break-words text-[2rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-4xl">{report.quiz.title}</h1>
 			<p class="mt-1 text-sm text-slate-500">
 				Riport · Kód: <span class="font-mono font-bold tracking-widest text-violet-700">{report.session.join_code}</span>
 				· {report.session.mode === 'assigned' ? 'Kiadott munkamenet' : 'Élő játék'}
@@ -203,21 +208,21 @@
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Users size={22} /></div>
 				<div class="min-w-0">
-					<p class="text-xs uppercase tracking-wide text-slate-400">Résztvevők</p>
+					<p class="text-xs font-semibold tracking-wide text-slate-400">Résztvevők</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.participant_count}</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Target size={22} /></div>
 				<div class="min-w-0">
-					<p class="text-xs uppercase tracking-wide text-slate-400">Átlagos pontosság</p>
+					<p class="text-xs font-semibold tracking-wide text-slate-400">Átlagos pontosság</p>
 					<p class="text-2xl font-extrabold text-slate-900">{report.metrics.avg_accuracy}%</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4 sm:p-5">
 				<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700"><TrendingDown size={22} /></div>
 				<div class="min-w-0">
-					<p class="text-xs uppercase tracking-wide text-slate-400">Legnehezebb kérdés</p>
+					<p class="text-xs font-semibold tracking-wide text-slate-400">Legnehezebb kérdés</p>
 					{#if report.metrics.hardest_question}
 						<p class="truncate text-sm font-bold text-slate-900">
 							K{report.metrics.hardest_question.index + 1}. {report.metrics.hardest_question.question_text}
@@ -233,13 +238,13 @@
 		<!-- Mátrix táblázat -->
 		<div class="card mt-6 overflow-hidden">
 			<div class="border-b border-slate-100 px-5 py-4">
-				<h2 class="font-bold text-slate-900">Részletes eredménytábla</h2>
+				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Részletes eredménytábla</h2>
 				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz.</p>
 			</div>
 			<div class="overflow-x-auto">
 				<table class="w-full min-w-[640px] text-sm">
 					<thead>
-						<tr class="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+						<tr class="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500">
 							<th class="sticky left-0 z-10 bg-slate-50 px-4 py-3">Játékos</th>
 							<th class="px-3 py-3 text-right">Pont</th>
 							<th class="px-3 py-3 text-right">Pontosság</th>
@@ -292,7 +297,7 @@
 		{@const manualQuestions = report.questions.filter((q) => MANUAL_TYPES.includes(q.type))}
 		{#if manualQuestions.length > 0}
 			<div class="card mt-6 p-4 sm:p-5">
-				<h2 class="font-bold text-slate-900">Kézi pontozás</h2>
+				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Kézi pontozás</h2>
 				<p class="mt-1 text-xs text-slate-500">Nyitott, rajz-, hang- és videóválaszok értékelése. A pontszám 0 és a kérdés maximális pontszáma között lehet.</p>
 				{#if gradeMsg}<p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{gradeMsg}</p>{/if}
 				<div class="mt-4 space-y-6">
@@ -359,7 +364,7 @@
 		<!-- Kérdésenkénti pontosság -->
 		{#if report.questions.length > 0}
 			<div class="card mt-6 p-4 sm:p-5">
-				<h2 class="mb-4 font-bold text-slate-900">Kérdések pontossága</h2>
+				<h2 class="mb-4 text-xl font-extrabold tracking-[-0.015em] text-slate-900">Kérdések pontossága</h2>
 				<div class="space-y-3">
 					{#each report.questions as q, i}
 						<div>

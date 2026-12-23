@@ -188,6 +188,11 @@
 	const typeMenu = Object.entries(QUESTION_TYPE_LABELS) as [QuestionType, string][];
 </script>
 
+<svelte:head>
+	<title>Kvíz szerkesztése – kwiz.hu</title>
+</svelte:head>
+
+
 <svelte:window onclick={closeAddMenuOnOutside} onkeydown={(e) => e.key === 'Escape' && (addMenuOpen = false)} />
 
 <div class="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-8">
@@ -212,9 +217,9 @@
 	{#if loading}
 		<div class="flex justify-center py-20 text-violet-600"><LoaderCircle class="animate-spin" size={32} /></div>
 	{:else if error}
-		<p class="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+		<p class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 	{:else}
-		<h1 class="mt-6 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+		<h1 class="mt-6 break-words text-[2rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-4xl">
 			{isNew ? 'Új kvíz készítése' : 'Kvíz szerkesztése'}
 		</h1>
 
@@ -237,12 +242,12 @@
 					<div class="grid grid-cols-2 gap-2">
 						<button
 							type="button"
-							class="rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {!quiz.is_public ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-600'}"
+							class="min-h-11 rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {!quiz.is_public ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-600'}"
 							onclick={() => (quiz.is_public = false)}
 						>Privát</button>
 						<button
 							type="button"
-							class="rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {quiz.is_public ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-600'}"
+							class="min-h-11 rounded-xl border-2 px-3 py-2 text-sm font-semibold transition {quiz.is_public ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-600'}"
 							onclick={() => (quiz.is_public = true)}
 						>Nyilvános</button>
 					</div>
@@ -251,7 +256,7 @@
 		</div>
 
 		<div class="mt-8 flex items-center justify-between">
-			<h2 class="text-lg font-bold text-slate-900">Kérdések ({quiz.questions.length})</h2>
+			<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Kérdések ({quiz.questions.length})</h2>
 		</div>
 
 		<div class="mt-4 space-y-4">
@@ -289,7 +294,7 @@
 		</div>
 
 		{#if saveError}
-			<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{saveError}</p>
+			<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{saveError}</p>
 		{/if}
 		{#if savedMessage}
 			<p class="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">

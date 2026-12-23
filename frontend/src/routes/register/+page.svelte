@@ -34,9 +34,14 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Hoszt fiók létrehozása – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto flex max-w-md flex-col px-3 py-10 sm:px-4 sm:py-14">
 	<div class="card p-5 sm:p-8">
-		<h1 class="text-xl font-extrabold text-slate-900 sm:text-2xl">Hoszt fiók létrehozása</h1>
+		<h1 class="text-[1.75rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-3xl">Hoszt fiók létrehozása</h1>
 		<p class="mt-1 text-sm text-slate-500">A kvízek készítéséhez és hosztolásához hoszt fiók kell.</p>
 
 		<form class="mt-6 space-y-4" onsubmit={submit}>
@@ -54,7 +59,7 @@
 			</div>
 
 			{#if error}
-				<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+				<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 			{/if}
 
 			<button type="submit" class="btn-primary w-full" disabled={loading}>

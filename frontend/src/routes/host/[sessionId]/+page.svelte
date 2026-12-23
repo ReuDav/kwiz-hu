@@ -400,7 +400,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { cancelKick(); cancelUnban(); } }} />
 
-<div class="min-h-screen overflow-x-clip bg-slate-900 text-white">
+<div class="host-root relative min-h-screen overflow-x-clip text-white">
 	<StartCountdown value={countdown} />
 	{#if confirmUnban}
 		<div
@@ -499,7 +499,7 @@
 	<header class="border-b border-white/10 bg-slate-950/60">
 		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-4 sm:py-4">
 			<div class="flex min-w-0 items-center gap-3">
-				<a href="/dashboard" class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20" aria-label="Vissza">
+				<a href="/dashboard" class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20" aria-label="Vissza">
 					<ArrowLeft size={18} />
 				</a>
 				<div class="min-w-0">
@@ -576,7 +576,7 @@
 
 							<button
 								type="button"
-								class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-base font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-8 sm:py-4 sm:text-lg"
+								class="btn-primary mt-8 w-full !min-h-14 !px-8 sm:w-auto sm:!text-lg"
 								disabled={busy || activeParticipants.length === 0}
 								onclick={() => action('/sessions/start.php')}
 							>
@@ -718,7 +718,7 @@
 									{/if}
 								</div>
 
-								<h2 class="mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl">{currentQuestion.question_text}</h2>
+								<h2 class="mt-4 break-words text-2xl font-extrabold leading-snug tracking-[-0.015em] sm:text-4xl">{currentQuestion.question_text}</h2>
 								{#if currentQuestion.media_url}
 									{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(currentQuestion.media_url) || currentQuestion.media_url.includes('/video/')}
 										<video controls src={currentQuestion.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
@@ -897,7 +897,7 @@
 								{#if hs.session.mode === 'live' && hs.session.pace_type === 'instructor' && isRevealableType(currentQuestion.type)}
 									<button
 										type="button"
-										class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-600 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
+										class="inline-flex min-h-12 items-center gap-2 rounded-[14px] border-2 border-slate-900 bg-violet-500 px-4 py-2.5 text-sm font-bold text-slate-900 shadow-[0_4px_0_var(--ink)] transition hover:bg-violet-400 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 										disabled={busy || !!hs.session.revealed_at}
 										onclick={() => action('/sessions/reveal.php')}
 									>
@@ -908,7 +908,7 @@
 								{#if hs.session.pace_type === 'instructor'}
 									<button
 										type="button"
-										class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-violet-700 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
+										class="inline-flex min-h-12 items-center gap-2 rounded-[14px] border-2 border-white/40 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
 										disabled={busy}
 										onclick={() => action('/sessions/next-question.php')}
 									>

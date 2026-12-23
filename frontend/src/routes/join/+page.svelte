@@ -6,7 +6,7 @@
 	import { AVATARS } from '$lib/avatars';
 	import { saveParticipantToken, getDeviceId } from '$lib/participant';
 	import type { Session } from '$lib/types';
-	import { LoaderCircle, ArrowRight, Sparkles } from 'lucide-svelte';
+	import { LoaderCircle, ArrowRight } from 'lucide-svelte';
 	import CodeInput from '$components/CodeInput.svelte';
 
 	let joinCode = $state('');
@@ -54,51 +54,59 @@
 	}
 </script>
 
-<div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-500 px-3 py-8 sm:px-4 sm:py-10">
-	<div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
-		<a href="/" class="mb-6 flex items-center justify-center gap-2.5" aria-label="kwiz.hu – főoldal">
-			<span class="flex h-8 w-8 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 sm:h-9 sm:w-9"><Sparkles size={18} /></span>
-			<span class="logo-word text-[1.4rem] sm:text-[1.55rem]">kwiz<span class="logo-accent">.hu</span></span>
-		</a>
-		<h1 class="text-center text-xl font-extrabold text-slate-900 sm:text-2xl">Csatlakozás játékhoz</h1>
-		<p class="mt-1 text-center text-sm text-slate-500">Írd be a kódot, válassz nevet és avatart.</p>
+<svelte:head>
+	<title>Csatlakozás játékhoz – kwiz.hu</title>
+</svelte:head>
 
-		<form class="mt-6 space-y-5" onsubmit={submit}>
-			<div>
-				<span class="label">Belépőkód</span>
-				<CodeInput bind:value={joinCode} label="Belépőkód" />
-			</div>
+<div class="flex min-h-screen flex-col px-3 pb-10 pt-4 sm:px-4">
+	<a href="/" class="mx-auto mb-4 flex min-h-12 items-center justify-center px-3" aria-label="kwiz.hu – főoldal">
+		<span class="logo-word text-[1.8rem] leading-none">kwiz<span class="logo-accent">.hu</span></span>
+	</a>
 
-			<div>
-				<label class="label" for="nickname">Becenév</label>
-				<input id="nickname" class="input" type="text" maxlength="20" minlength="2" required bind:value={nickname} placeholder="Padtárs Panni" />
-			</div>
+	<div class="mx-auto w-full max-w-md">
+		<div class="card p-5 sm:p-8">
+			<h1 class="text-center text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 sm:text-3xl">
+				Csatlakozás játékhoz
+			</h1>
+			<p class="mt-2 text-center text-base text-slate-600">Írd be a kódot, válassz nevet és avatart.</p>
 
-			<div>
-				<span class="label">Avatar választása</span>
-				<div class="grid grid-cols-6 gap-1.5 sm:gap-2">
-					{#each AVATARS as option}
-						<button
-							type="button"
-							class="btn-still flex aspect-square items-center justify-center rounded-xl border-2 text-xl transition min-[360px]:text-2xl {avatar === option.key ? 'border-violet-500 bg-violet-50 scale-105' : 'border-slate-200 bg-white hover:border-violet-300'}"
-							aria-label={option.key}
-							aria-pressed={avatar === option.key}
-							onclick={() => (avatar = option.key)}
-						>
-							{option.emoji}
-						</button>
-					{/each}
+			<form class="mt-6 flex flex-col gap-5" onsubmit={submit}>
+				<div>
+					<span class="label">Belépőkód</span>
+					<CodeInput bind:value={joinCode} label="Belépőkód" />
 				</div>
-			</div>
 
-			{#if error}
-				<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
-			{/if}
+				<div>
+					<label class="label" for="nickname">Becenév</label>
+					<input id="nickname" class="input" type="text" maxlength="20" minlength="2" required autocomplete="nickname" enterkeyhint="go" bind:value={nickname} placeholder="Padtárs Panni" />
+				</div>
 
-			<button type="submit" class="btn-primary w-full !py-3" disabled={loading}>
-				{#if loading}<LoaderCircle class="animate-spin" size={18} />{:else}<ArrowRight size={18} />{/if}
-				Belépek
-			</button>
-		</form>
+				<div>
+					<span class="label">Avatar választása</span>
+					<div class="grid grid-cols-6 gap-1.5 sm:gap-2" role="group" aria-label="Avatar választása">
+						{#each AVATARS as option}
+							<button
+								type="button"
+								class="btn-still flex aspect-square min-h-12 items-center justify-center rounded-2xl border-2 text-2xl transition {avatar === option.key ? 'border-violet-700 bg-violet-100 shadow-[0_0_0_3px_var(--accent)]' : 'border-slate-300 bg-white hover:border-slate-600'}"
+								aria-label={option.key}
+								aria-pressed={avatar === option.key}
+								onclick={() => (avatar = option.key)}
+							>
+								{option.emoji}
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				{#if error}
+					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700" role="alert">{error}</p>
+				{/if}
+
+				<button type="submit" class="btn-primary w-full !min-h-14 !text-lg" disabled={loading}>
+					{#if loading}<LoaderCircle class="animate-spin" size={20} />{:else}<ArrowRight size={20} />{/if}
+					Belépek
+				</button>
+			</form>
+		</div>
 	</div>
 </div>

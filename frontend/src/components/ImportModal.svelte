@@ -151,7 +151,7 @@
 				</div>
 
 				{#if error}
-					<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 				{/if}
 
 				<div class="flex flex-wrap justify-end gap-2">

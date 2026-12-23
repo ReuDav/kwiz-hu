@@ -100,11 +100,16 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Kvízkönyvtár – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto max-w-6xl px-3 py-8 sm:px-4 sm:py-10 md:py-12">
 	<div class="flex flex-wrap items-end justify-between gap-4">
 		<div>
-			<p class="text-sm font-semibold text-violet-600">Kvízkönyvtár</p>
-			<h1 class="mt-1 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+			<p class="eyebrow">Kvízkönyvtár</p>
+			<h1 class="mt-1 break-words text-[2rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-4xl">
 				Nyilvános kvízek
 			</h1>
 			<p class="mt-2 text-sm text-slate-500">
@@ -137,7 +142,7 @@
 	</div>
 
 	{#if error}
-		<p class="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+		<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 	{/if}
 
 	{#if loading}
@@ -156,9 +161,9 @@
 	{:else}
 		<div class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 			{#each filtered as quiz (quiz.id)}
-				<div class="card flex min-w-0 flex-col p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_44px_-18px_rgba(76,29,149,0.3)] sm:p-5">
+				<div class="card flex min-w-0 flex-col p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_0_-1px_var(--accent)] sm:p-5">
 					<div class="flex items-start gap-3">
-						<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-100 to-fuchsia-100 text-violet-700">
+						<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
 							<BookOpen size={18} />
 						</span>
 						<div class="min-w-0 flex-1">

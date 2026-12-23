@@ -148,11 +148,16 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Irányítópult – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto max-w-6xl px-3 py-8 sm:px-4 sm:py-10 md:py-12">
 	<div class="flex flex-wrap items-end justify-between gap-4">
 		<div>
-			<p class="text-sm font-semibold text-violet-600">Irányítópult</p>
-			<h1 class="mt-1 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Üdv, {auth.user?.name ?? 'hoszt'}!</h1>
+			<p class="eyebrow">Irányítópult</p>
+			<h1 class="mt-1 break-words text-[2rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-4xl">Üdv, {auth.user?.name ?? 'hoszt'}!</h1>
 			<p class="mt-2 text-sm text-slate-500">Itt kezeled a kvízeidet és a munkameneteidet.</p>
 		</div>
 		<div class="flex flex-wrap gap-2">
@@ -166,7 +171,7 @@
 	</div>
 
 	{#if error}
-		<p class="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+		<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 	{/if}
 
 	{#if loading}
@@ -176,29 +181,29 @@
 			<div class="card flex items-center gap-4 p-4">
 				<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-100 text-violet-700"><Layers size={20} /></span>
 				<div>
-					<p class="text-2xl font-extrabold tracking-tight text-slate-900">{quizzes.length}</p>
-					<p class="text-xs font-medium text-slate-500">Kvíz</p>
+					<p class="display-num text-4xl text-slate-900">{quizzes.length}</p>
+					<p class="text-sm font-medium text-slate-600">Kvíz</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4">
 				<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-100 text-sky-700"><Radio size={20} /></span>
 				<div>
-					<p class="text-2xl font-extrabold tracking-tight text-slate-900">{sessions.length}</p>
-					<p class="text-xs font-medium text-slate-500">Munkamenet{activeSessions > 0 ? ` · ${activeSessions} aktív` : ''}</p>
+					<p class="display-num text-4xl text-slate-900">{sessions.length}</p>
+					<p class="text-sm font-medium text-slate-600">Munkamenet{activeSessions > 0 ? ` · ${activeSessions} aktív` : ''}</p>
 				</div>
 			</div>
 			<div class="card flex items-center gap-4 p-4">
 				<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700"><Users size={20} /></span>
 				<div>
-					<p class="text-2xl font-extrabold tracking-tight text-slate-900">{totalPlayers}</p>
-					<p class="text-xs font-medium text-slate-500">Játékos</p>
+					<p class="display-num text-4xl text-slate-900">{totalPlayers}</p>
+					<p class="text-sm font-medium text-slate-600">Játékos</p>
 				</div>
 			</div>
 		</div>
 
 		<section class="mt-10">
 			<div class="mb-4 flex items-center gap-2">
-				<h2 class="text-lg font-bold tracking-tight text-slate-900">Saját kvízek</h2>
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Saját kvízek</h2>
 				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">{quizzes.length}</span>
 			</div>
 
@@ -210,9 +215,9 @@
 			{:else}
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 					{#each quizzes as quiz (quiz.id)}
-						<div class="card flex min-w-0 flex-col p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_44px_-18px_rgba(76,29,149,0.3)] sm:p-5">
+						<div class="card flex min-w-0 flex-col p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_0_-1px_var(--accent)] sm:p-5">
 							<div class="flex items-start gap-3">
-								<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-100 to-fuchsia-100 text-violet-700">
+								<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
 									<Layers size={18} />
 								</span>
 								<div class="min-w-0 flex-1">
@@ -247,7 +252,7 @@
 
 		<section class="mt-12">
 			<div class="mb-4 flex items-center gap-2">
-				<h2 class="text-lg font-bold tracking-tight text-slate-900">Munkamenetek</h2>
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Munkamenetek</h2>
 				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">{sessions.length}</span>
 			</div>
 
@@ -258,7 +263,7 @@
 			{:else}
 				<div class="space-y-3">
 					{#each sessions as session (session.id)}
-						<div class="card flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_44px_-18px_rgba(76,29,149,0.25)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:p-5">
+						<div class="card flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_0_-1px_var(--accent)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:p-5">
 							<div class="min-w-0 w-full sm:flex-1">
 								<div class="flex flex-wrap items-center gap-2">
 									<h3 class="min-w-0 max-w-full truncate font-bold text-slate-900">{session.quiz_title}</h3>
@@ -322,7 +327,7 @@
 		<div class="modal-panel card max-h-[92vh] w-full max-w-lg overflow-y-auto p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="Hosztolási beállítások">
 			<div class="flex items-start justify-between gap-4">
 				<div>
-					<h2 class="text-xl font-bold text-slate-900">Hosztolás</h2>
+					<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Hosztolás</h2>
 					<p class="mt-1 text-sm text-slate-500">{hostingQuiz.title}</p>
 				</div>
 				<button type="button" class="btn-ghost !px-2" onclick={() => (hostingQuiz = null)} disabled={creating} aria-label="Bezárás">
@@ -400,7 +405,7 @@
 				</div>
 
 				{#if hostError}
-					<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{hostError}</p>
+					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{hostError}</p>
 				{/if}
 
 				<div class="flex flex-wrap justify-end gap-2">

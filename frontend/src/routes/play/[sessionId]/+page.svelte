@@ -31,7 +31,7 @@
 	} from 'lucide-svelte';
 
 	const sessionId = page.params.sessionId ?? '';
-	const optionColors = ['bg-rose-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500', 'bg-pink-500'];
+	const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 	let token = $state('');
 	let game = $state<PlayState | null>(null);
@@ -1089,7 +1089,7 @@
 	}
 </script>
 
-<div class="min-h-screen bg-gradient-to-br from-violet-700 via-indigo-700 to-slate-900 text-white">
+<div class="play-root relative min-h-screen overflow-x-clip text-white">
 	<StartCountdown value={countdown} />
 	<!-- Felső sáv -->
 	{#if game && !fatal}
@@ -1163,15 +1163,15 @@
 
 				<div class="mt-6 grid grid-cols-1 gap-3 min-[400px]:grid-cols-3">
 					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
-						<p class="text-xs uppercase tracking-wide text-violet-200">Helyezés</p>
+						<p class="text-sm font-semibold text-violet-200">Helyezés</p>
 						<p class="mt-1 text-2xl font-extrabold">{game.rank}. <span class="text-sm font-medium text-violet-200">/ {game.total_participants}</span></p>
 					</div>
 					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
-						<p class="text-xs uppercase tracking-wide text-violet-200">Pontszám</p>
+						<p class="text-sm font-semibold text-violet-200">Pontszám</p>
 						<p class="mt-1 text-2xl font-extrabold">{game.participant.score}</p>
 					</div>
 					<div class="rounded-2xl bg-white/10 p-3 sm:p-4">
-						<p class="text-xs uppercase tracking-wide text-violet-200">Pontosság</p>
+						<p class="text-sm font-semibold text-violet-200">Pontosság</p>
 						<p class="mt-1 text-2xl font-extrabold">{accuracy}%</p>
 					</div>
 				</div>
@@ -1440,7 +1440,7 @@
 					{/if}
 
 					{#if boardError}
-						<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{boardError}</p>
+						<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{boardError}</p>
 					{/if}
 
 					{#if board}
@@ -1599,7 +1599,7 @@
 					{/if}
 
 					{#if answerError}
-						<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{answerError}</p>
+						<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{answerError}</p>
 					{/if}
 
 					<div class="mt-6">
@@ -1771,7 +1771,7 @@
 							<p class="mb-3 text-sm text-slate-500">
 								{question.type === 'audio_response' ? 'Készíts hangfelvételt' : 'Készíts videófelvételt'} (max. {Number(question.metadata?.max_seconds ?? 30)} mp).
 							</p>
-							{#if recordError}<p class="mb-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{recordError}</p>{/if}
+							{#if recordError}<p class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{recordError}</p>{/if}
 							<div class="flex flex-wrap items-center gap-3">
 								{#if !recording}
 									<button type="button" class="btn-primary !py-3" disabled={submitting} onclick={startRecording}>
@@ -2034,22 +2034,22 @@
 										{@const active = selectedMulti.includes(i)}
 										<button
 											type="button"
-											class="btn-still flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {active ? 'ring-4 ring-slate-900/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'}"
+											class="btn-still flex min-h-[68px] items-center gap-3 rounded-[18px] border-2 px-3 py-3.5 text-left text-base font-semibold transition active:scale-[0.98] {active ? 'border-violet-400 bg-violet-100 text-slate-900 shadow-[0_0_0_3px_var(--accent)]' : 'border-white/50 bg-slate-50 text-slate-900 hover:border-violet-400'}"
 											disabled={submitting}
 											onclick={() => toggleMulti(i)}
 										>
-											<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/25 text-sm font-bold">{i + 1}</span>
+											<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-lg font-extrabold text-violet-300">{optionLetters[i % optionLetters.length]}</span>
 											<span class="min-w-0 flex-1">{option}</span>
 											{#if active}<Check size={20} class="shrink-0" />{/if}
 										</button>
 									{:else}
 										<button
 											type="button"
-											class="btn-still flex items-center gap-3 rounded-2xl px-4 py-4 text-left font-semibold text-white shadow-md transition active:scale-[0.98] {optionColors[i % optionColors.length]} {selectedSingle === i ? 'ring-4 ring-slate-900/60' : 'opacity-90 hover:opacity-100'}"
+											class="btn-still flex min-h-[68px] items-center gap-3 rounded-[18px] border-2 px-3 py-3.5 text-left text-base font-semibold transition active:scale-[0.98] {selectedSingle === i ? 'border-violet-400 bg-violet-100 text-slate-900 shadow-[0_0_0_3px_var(--accent)]' : 'border-white/50 bg-slate-50 text-slate-900 hover:border-violet-400'}"
 											disabled={submitting}
 											onclick={() => chooseSingle(i)}
 										>
-											<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/25 text-sm font-bold">{i + 1}</span>
+											<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-lg font-extrabold text-violet-300">{optionLetters[i % optionLetters.length]}</span>
 											<span class="min-w-0 flex-1">{option}</span>
 										</button>
 									{/if}

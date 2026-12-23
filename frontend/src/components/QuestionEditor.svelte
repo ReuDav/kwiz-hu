@@ -416,22 +416,26 @@
 				{#each question.options as _, i}
 					<div class="flex items-center gap-2">
 						{#if question.type === 'multiple_choice'}
-							<input
-								type="radio"
-								class="h-5 w-5 accent-emerald-600"
-								name={`correct-${index}`}
-								checked={correctIndexes.includes(i)}
-								onchange={() => setSingle(i)}
-								aria-label={`${i + 1}. opció helyes`}
-							/>
+							<label class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-slate-100">
+								<input
+									type="radio"
+									class="h-6 w-6 accent-emerald-600"
+									name={`correct-${index}`}
+									checked={correctIndexes.includes(i)}
+									onchange={() => setSingle(i)}
+									aria-label={`${i + 1}. opció helyes`}
+								/>
+							</label>
 						{:else if question.type === 'multiple_select' || question.type === 'hot_text'}
-							<input
-								type="checkbox"
-								class="h-5 w-5 accent-emerald-600"
-								checked={correctIndexes.includes(i)}
-								onchange={() => toggleMultiple(i)}
-								aria-label={`${i + 1}. opció helyes`}
-							/>
+							<label class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-slate-100">
+								<input
+									type="checkbox"
+									class="h-6 w-6 accent-emerald-600"
+									checked={correctIndexes.includes(i)}
+									onchange={() => toggleMultiple(i)}
+									aria-label={`${i + 1}. opció helyes`}
+								/>
+							</label>
 						{:else}
 							<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500">{i + 1}</span>
 						{/if}

@@ -169,16 +169,21 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Beállítások – kwiz.hu</title>
+</svelte:head>
+
+
 <div class="mx-auto max-w-3xl px-3 py-6 sm:px-4 sm:py-8">
 	<a href="/dashboard" class="btn-ghost !px-2">
 		<ArrowLeft size={16} /> Vissza az irányítópultra
 	</a>
 
-	<h1 class="mt-4 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Beállítások</h1>
+	<h1 class="mt-4 break-words text-[2rem] font-extrabold tracking-[-0.02em] text-slate-900 sm:text-4xl">Beállítások</h1>
 	<p class="mt-1 text-sm text-slate-500">Fiókod biztonsági beállításai.</p>
 
 	{#if error}
-		<p class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+		<p class="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{error}</p>
 	{/if}
 	{#if success}
 		<p class="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
@@ -196,7 +201,7 @@
 						{#if enabled}<ShieldCheck size={22} />{:else}<ShieldOff size={22} />{/if}
 					</span>
 					<div class="min-w-0">
-						<h2 class="break-words text-lg font-bold text-slate-900">Kétfaktoros hitelesítés (2FA)</h2>
+						<h2 class="break-words text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Kétfaktoros hitelesítés (2FA)</h2>
 						<p class="mt-1 text-sm text-slate-500">
 							{#if enabled}
 								Aktív. Bejelentkezéskor egy 6 jegyű kódot kérünk az authenticator alkalmazásból.

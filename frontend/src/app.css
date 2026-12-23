@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/* ================================================================
+   Kwiz – A irány (Energikus) design-rendszer
+   Törtfehér alap, tinta szöveg, lime akcent, papír kártyák,
+   kemény árnyékú primary gomb, pacás háttér minden nézeten.
+   ================================================================ */
+
 /* Saját tárhelyű betűtípusok (nincs külső Google Fonts kérés) */
 @font-face {
 	font-family: 'Outfit';
@@ -36,6 +42,143 @@
 
 @theme {
 	--font-sans: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+
+	/* Semleges skála: meleg tinta. A 400-as és 500-as sötétebb, hogy fehéren is elérje a 4,5:1-et. */
+	--color-slate-50: #fbf8f0;
+	--color-slate-100: #f4eee0;
+	--color-slate-200: #e3dac6;
+	--color-slate-300: #c8bda8;
+	--color-slate-400: #6e6577;
+	--color-slate-500: #5a5266;
+	--color-slate-600: #473f53;
+	--color-slate-700: #352f3e;
+	--color-slate-800: #241f2b;
+	--color-slate-900: #17151f;
+	--color-slate-950: #0f0e14;
+
+	/* Akcent: lime/oliva család (a régi lila helyett) */
+	--color-violet-50: #f6fbdc;
+	--color-violet-100: #e9f5bb;
+	--color-violet-200: #d8ec8e;
+	--color-violet-300: #c3e05c;
+	--color-violet-400: #b3d63c;
+	--color-violet-500: #a6cc2a;
+	--color-violet-600: #6f8a13;
+	--color-violet-700: #55690f;
+	--color-violet-800: #44540f;
+	--color-violet-900: #37440f;
+	--color-violet-950: #1f2608;
+	--color-indigo-50: #f6fbdc;
+	--color-indigo-100: #e9f5bb;
+	--color-indigo-200: #d8ec8e;
+	--color-indigo-300: #c3e05c;
+	--color-indigo-400: #b3d63c;
+	--color-indigo-500: #a6cc2a;
+	--color-indigo-600: #6f8a13;
+	--color-indigo-700: #55690f;
+	--color-indigo-800: #44540f;
+	--color-indigo-900: #37440f;
+	--color-indigo-950: #1f2608;
+
+	/* Meleg narancs pár (a fuchsia/pink helyett) */
+	--color-fuchsia-50: #fef4e8;
+	--color-fuchsia-100: #fde6c8;
+	--color-fuchsia-200: #f9cf9a;
+	--color-fuchsia-300: #f3b067;
+	--color-fuchsia-400: #e8903c;
+	--color-fuchsia-500: #b95c12;
+	--color-fuchsia-600: #a14d0d;
+	--color-fuchsia-700: #833d0b;
+	--color-fuchsia-800: #67300a;
+	--color-fuchsia-900: #4f2508;
+	--color-pink-50: #fef4e8;
+	--color-pink-100: #fde6c8;
+	--color-pink-200: #f9cf9a;
+	--color-pink-300: #f3b067;
+	--color-pink-400: #e8903c;
+	--color-pink-500: #b95c12;
+	--color-pink-600: #a14d0d;
+	--color-pink-700: #833d0b;
+	--color-pink-800: #67300a;
+	--color-pink-900: #4f2508;
+
+	/* Teal pár (a sky helyett) */
+	--color-sky-50: #eaf7f7;
+	--color-sky-100: #cfeeee;
+	--color-sky-200: #a2dcdd;
+	--color-sky-300: #6bc4c8;
+	--color-sky-400: #35a4ab;
+	--color-sky-500: #167d8c;
+	--color-sky-600: #126777;
+	--color-sky-700: #0f5261;
+	--color-sky-800: #0c414d;
+	--color-sky-900: #0a333d;
+
+	/* Siker: sötétebb zöld, fehér szöveggel is olvasható */
+	--color-emerald-50: #eaf7ef;
+	--color-emerald-100: #d3efdd;
+	--color-emerald-200: #a9dfbd;
+	--color-emerald-300: #74c997;
+	--color-emerald-400: #41b077;
+	--color-emerald-500: #17784c;
+	--color-emerald-600: #12633f;
+	--color-emerald-700: #0f5134;
+	--color-emerald-800: #0c402a;
+	--color-emerald-900: #093122;
+
+	/* Hiba: meleg piros */
+	--color-rose-50: #fdeceb;
+	--color-rose-100: #fbd9d7;
+	--color-rose-200: #f3b8b4;
+	--color-rose-300: #e58a84;
+	--color-rose-400: #d45a51;
+	--color-rose-500: #c0392f;
+	--color-rose-600: #a52f27;
+	--color-rose-700: #8a2620;
+	--color-rose-800: #711f1b;
+	--color-rose-900: #5c1916;
+
+	/* Figyelmeztetés */
+	--color-amber-50: #fdf6e3;
+	--color-amber-100: #fbecc2;
+	--color-amber-200: #f6d685;
+	--color-amber-300: #efb84b;
+	--color-amber-400: #d99a24;
+	--color-amber-500: #9a6510;
+	--color-amber-600: #82540c;
+	--color-amber-700: #6b450b;
+	--color-amber-800: #55370a;
+	--color-amber-900: #432b08;
+
+	--radius-3xl: 1.75rem;
+}
+
+:root {
+	--bg: oklch(0.965 0.015 95);
+	--ink: oklch(0.21 0.03 290);
+	--ink-2: oklch(0.36 0.03 290);
+	--ink-3: oklch(0.46 0.03 290);
+	--surface: oklch(0.995 0.008 95);
+	--surface-2: oklch(0.94 0.02 95);
+	--line: oklch(0.21 0.03 290 / 0.16);
+	--line-strong: oklch(0.21 0.03 290 / 0.58);
+	--accent: oklch(0.86 0.2 118);
+	--accent-ink: oklch(0.2 0.03 290);
+	--accent-line: oklch(0.56 0.16 122);
+	--ok: oklch(0.47 0.14 158);
+	--ok-ink: oklch(0.33 0.1 158);
+	--ok-soft: oklch(0.93 0.06 158);
+	--bad: oklch(0.49 0.2 25);
+	--bad-ink: oklch(0.38 0.16 25);
+	--bad-soft: oklch(0.94 0.05 25);
+	--dark-bg: oklch(0.19 0.022 290);
+	--r-card: 28px;
+	--r-inner: 18px;
+	--r-field: 14px;
+	--r-btn: 14px;
+	--shadow-card: 0 1px 2px oklch(0.21 0.03 290 / 0.07), 0 12px 26px -18px oklch(0.21 0.03 290 / 0.45);
+	--shadow-hard: 0 4px 0 oklch(0.21 0.03 290);
+	--shadow-float: 0 20px 50px -20px oklch(0.21 0.03 290 / 0.5);
 }
 
 @layer base {
@@ -43,16 +186,17 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	body {
-		background-color: #f5f4fb;
-		color: #0f172a;
+		background-color: var(--bg);
+		color: var(--ink);
 		font-family: var(--font-sans);
+		font-size: 16px;
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
 		text-rendering: optimizeLegibility;
 	}
 	::selection {
-		background-color: #ddd6fe;
-		color: #2e1065;
+		background-color: oklch(0.86 0.2 118 / 0.55);
+		color: var(--ink);
 	}
 	a,
 	button,
@@ -63,66 +207,138 @@
 	tr,
 	[role='button'] {
 		transition:
-			transform 0.2s ease,
-			background-color 0.2s ease,
-			border-color 0.2s ease,
-			color 0.2s ease,
-			box-shadow 0.2s ease,
-			opacity 0.2s ease;
-	}
-	@media (hover: hover) {
-		button:not(:disabled):not(.btn-still):hover {
-			transform: translateY(-1px);
-		}
+			transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
+			background-color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
+			border-color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
+			color 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
+			box-shadow 0.16s cubic-bezier(0.2, 0.7, 0.3, 1),
+			opacity 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
 	}
 	button:not(:disabled):not(.btn-still):active {
-		transform: translateY(0) scale(0.98);
+		transform: scale(0.97);
+	}
+	:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+		outline: 3px solid var(--accent-line);
+		outline-offset: 2px;
+	}
+	/* 100vh helyett a látható nézetmagasság (mobil böngésző sávjai) */
+	.min-h-screen {
+		min-height: 100dvh;
+	}
+	h1,
+	h2,
+	h3 {
+		letter-spacing: -0.015em;
 	}
 }
 
 @layer components {
 	.card {
-		@apply rounded-3xl border border-slate-200/70 bg-white/90;
-		box-shadow:
-			0 1px 2px rgba(15, 23, 42, 0.04),
-			0 12px 32px -16px rgba(76, 29, 149, 0.18);
-		transition:
-			transform 0.25s ease,
-			box-shadow 0.25s ease,
-			border-color 0.25s ease,
-			background-color 0.25s ease;
+		background-color: var(--surface);
+		border: 2px solid var(--line);
+		border-radius: var(--r-card);
+		box-shadow: var(--shadow-card);
+	}
+
+	.btn-primary,
+	.btn-secondary,
+	.btn-danger,
+	.btn-ghost {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-height: 48px;
+		padding: 0 22px;
+		border-radius: var(--r-btn);
+		font-size: 16px;
+		font-weight: 700;
+		line-height: 1.1;
+		text-align: center;
+		cursor: pointer;
+		white-space: nowrap;
 	}
 	.btn-primary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:shadow-violet-600/30 disabled:cursor-not-allowed disabled:opacity-50;
-		background-size: 200% 100%;
+		background-color: var(--accent);
+		color: var(--accent-ink);
+		border: 2px solid var(--accent-ink);
+		box-shadow: var(--shadow-hard);
 	}
 	.btn-primary:not(:disabled):hover {
-		background-position: 100% 0;
+		background-color: color-mix(in oklch, var(--accent) 86%, var(--ink));
+	}
+	.btn-primary:not(:disabled):active {
+		transform: translateY(3px);
+		box-shadow: 0 1px 0 var(--ink);
 	}
 	.btn-secondary {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/90 px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50;
+		background-color: var(--surface);
+		color: var(--ink);
+		border: 2px solid var(--line-strong);
+	}
+	.btn-secondary:not(:disabled):hover {
+		background-color: var(--surface-2);
 	}
 	.btn-danger {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50;
+		background-color: var(--bad);
+		color: #fff;
+		border: 2px solid var(--bad-ink);
+		box-shadow: 0 4px 0 var(--bad-ink);
+	}
+	.btn-danger:not(:disabled):hover {
+		background-color: color-mix(in oklch, var(--bad) 85%, black);
 	}
 	.btn-ghost {
-		@apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 999px;
+		background-color: transparent;
+		color: var(--ink-2);
+		border: 0;
+		font-weight: 600;
 	}
-	:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost) {
-		transition:
-			transform 0.2s ease,
-			box-shadow 0.2s ease,
-			background-color 0.2s ease,
-			background-position 0.35s ease,
-			border-color 0.2s ease,
-			color 0.2s ease;
+	.btn-ghost:not(:disabled):hover {
+		background-color: color-mix(in oklch, var(--ink) 8%, transparent);
+		color: var(--ink);
 	}
+	:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost):disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+
 	.input {
-		@apply w-full rounded-xl border border-slate-200 bg-white/90 px-4 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-500/10;
+		width: 100%;
+		min-height: 48px;
+		padding: 10px 14px;
+		border-radius: var(--r-field);
+		border: 1.5px solid var(--line-strong);
+		background-color: var(--surface);
+		color: var(--ink);
+		font-family: inherit;
+		font-size: 16px;
+		line-height: 1.4;
+		box-shadow: none;
+		outline: none;
+	}
+	.input::placeholder {
+		color: var(--ink-3);
+	}
+	.input:focus,
+	.input:focus-visible {
+		outline: 3px solid var(--accent-line);
+		outline-offset: 1px;
+		border-color: var(--accent-ink);
+		background-color: var(--surface);
 	}
 	.label {
-		@apply mb-1.5 block text-sm font-medium text-slate-700;
+		display: block;
+		margin-bottom: 6px;
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--ink);
 	}
+
+	/* Logó: Barlow 900 italic, tinta szó + zöld ".hu" (nincs gradiens) */
 	.logo-word {
 		display: inline-block;
 		font-family: 'Barlow', var(--font-sans);
@@ -132,181 +348,171 @@
 		line-height: 1.1;
 		padding-right: 0.14em;
 		margin-right: -0.14em;
-		background-image: linear-gradient(90deg, #7c3aed 0%, #a855f7 35%, #d946ef 70%, #ec4899 100%);
-		background-size: 200% 100%;
-		background-position: 100% 0;
-		background-repeat: no-repeat;
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: #0f172a;
-		transition:
-			color 0.35s ease,
-			background-position 0.35s ease;
+		color: var(--ink);
 	}
 	.logo-word .logo-accent {
-		color: transparent;
+		color: var(--accent-line);
 	}
-	a:hover .logo-word,
-	a:focus-visible .logo-word,
-	.logo-word:hover {
-		color: transparent;
-		background-position: 0% 0;
+
+	/* Kiemelő címsor és szám */
+	.eyebrow {
+		font-size: 14px;
+		font-weight: 700;
+		color: var(--ink-2);
+	}
+	.display-num {
+		font-family: 'Barlow', var(--font-sans);
+		font-style: italic;
+		font-weight: 900;
+		font-variant-numeric: tabular-nums;
+		line-height: 0.95;
+		letter-spacing: -0.01em;
+	}
+	.big-num {
+		font-family: 'Barlow', var(--font-sans);
+		font-style: italic;
+		font-weight: 900;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
 	}
 }
 
-/* Oldalváltás, felugró ablakok és legördülő menük animációi.
-   Fontos: nincs fill-mode (both), különben a transform a animáció után is
-   megmarad, és a fixed helyzetű felugró ablakok az oldalhoz igazodnak. */
+/* --- Oldalváltás, felugró ablakok, menük --- */
 .page-enter {
-	animation: page-enter 0.22s ease;
+	animation: page-enter 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
-
 .modal-overlay {
-	animation: modal-fade 0.18s ease;
+	animation: modal-fade 0.18s ease-out;
 }
-
 .modal-panel {
-	background-color: #ffffff;
+	background-color: var(--surface);
+	color: var(--ink);
 	animation: modal-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
-
 .menu-pop {
-	background-color: #ffffff;
+	background-color: var(--surface);
+	color: var(--ink);
 	transform-origin: top center;
-	animation: menu-pop 0.16s ease;
+	animation: menu-pop 0.16s ease-out;
 }
-
-/* Indításkori 3-2-1 visszaszámlálás */
 .countdown-number {
 	display: inline-block;
 	font-variant-numeric: tabular-nums;
 	animation: countdown-pop 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-
 @keyframes countdown-pop {
-	0% {
-		opacity: 0;
-		transform: scale(0.35);
-	}
-	25% {
-		opacity: 1;
-		transform: scale(1.12);
-	}
-	60% {
-		opacity: 1;
-		transform: scale(1);
-	}
-	100% {
-		opacity: 0.15;
-		transform: scale(0.86);
-	}
+	0% { opacity: 0; transform: scale(0.35); }
+	25% { opacity: 1; transform: scale(1.12); }
+	60% { opacity: 1; transform: scale(1); }
+	100% { opacity: 0.15; transform: scale(0.86); }
 }
-
 @keyframes page-enter {
-	from {
-		opacity: 0.55;
-		transform: translateY(6px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
+	from { opacity: 0.55; transform: translateY(6px); }
+	to { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes modal-fade {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
+	from { opacity: 0; }
+	to { opacity: 1; }
 }
-
 @keyframes modal-pop {
-	from {
-		opacity: 0;
-		transform: translateY(14px) scale(0.96);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
-	}
+	from { opacity: 0; transform: translateY(14px) scale(0.96); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
 }
-
 @keyframes menu-pop {
-	from {
-		opacity: 0;
-		transform: translateY(-6px) scale(0.98);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
-	}
+	from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Elmosódott, színváltó háttérpacák */
+/* --- Pacás háttér: minden nézeten, sötét tónusban is ---
+   A lágy él a radial-gradientben van, nincs drága filter: blur.
+   Csak transform mozog, a will-change nem állandó. */
+.blob-layer {
+	position: fixed;
+	inset: 0;
+	z-index: -10;
+	overflow: hidden;
+	pointer-events: none;
+}
+.blob-layer--dark {
+	background: var(--dark-bg);
+}
 .blob {
 	position: absolute;
-	border-radius: 9999px;
-	filter: blur(72px);
-	opacity: 0.5;
-	will-change: transform;
-	pointer-events: none;
-	animation: blob-float 26s ease-in-out infinite alternate;
+	border-radius: 50%;
+	opacity: 0.62;
+	background: radial-gradient(circle at 38% 36%, var(--blob-a, transparent), var(--blob-b, transparent) 58%, transparent 76%);
+	animation: blob-drift var(--dur, 30s) ease-in-out infinite alternate;
 }
-
 .blob-1 {
-	top: -12rem;
-	left: -10rem;
-	width: 36rem;
-	height: 36rem;
-	background: radial-gradient(circle at 35% 35%, #a78bfa, #6366f1 62%, transparent 78%);
-	animation-duration: 24s;
+	top: -140px; left: -120px; width: 520px; height: 520px;
+	--blob-a: oklch(0.74 0.21 320); --blob-b: oklch(0.62 0.23 292); --dur: 28s;
 }
-
 .blob-2 {
-	top: -8rem;
-	right: -12rem;
-	width: 34rem;
-	height: 34rem;
-	background: radial-gradient(circle at 35% 35%, #fb7185, #f472b6 60%, transparent 78%);
-	animation-duration: 30s;
-	animation-delay: -8s;
+	top: -100px; right: -140px; width: 500px; height: 500px;
+	--blob-a: oklch(0.86 0.17 88); --blob-b: oklch(0.76 0.2 45); --dur: 36s;
+	animation-delay: -9s;
 }
-
 .blob-3 {
-	bottom: -16rem;
-	left: 22%;
-	width: 38rem;
-	height: 38rem;
-	background: radial-gradient(circle at 40% 40%, #38bdf8, #22d3ee 60%, transparent 78%);
-	animation-duration: 28s;
-	animation-delay: -15s;
+	bottom: -190px; left: 18%; width: 560px; height: 560px;
+	--blob-a: oklch(0.82 0.15 200); --blob-b: oklch(0.68 0.17 240); --dur: 32s;
+	animation-delay: -16s;
 }
-
 .blob-4 {
-	right: 6%;
-	bottom: -14rem;
-	width: 30rem;
-	height: 30rem;
-	background: radial-gradient(circle at 40% 40%, #fbbf24, #fb923c 55%, transparent 76%);
-	animation-duration: 32s;
-	animation-delay: -4s;
-	opacity: 0.4;
+	bottom: -150px; right: 2%; width: 420px; height: 420px;
+	--blob-a: oklch(0.9 0.18 130); --blob-b: oklch(0.78 0.18 150); --dur: 40s;
+	animation-delay: -5s;
+}
+.blob-layer--dark .blob {
+	opacity: 0.34;
+}
+@keyframes blob-drift {
+	0% { transform: translate3d(0, 0, 0) scale(1); }
+	50% { transform: translate3d(56px, 40px, 0) scale(1.07); }
+	100% { transform: translate3d(-34px, 32px, 0) scale(0.96); }
+}
+@media (max-width: 640px) {
+	.blob-1, .blob-2, .blob-3, .blob-4 { width: 320px; height: 320px; }
+	.blob-1 { top: -90px; left: -100px; }
+	.blob-2 { top: -70px; right: -120px; }
+	.blob-3 { bottom: -120px; left: 4%; }
+	.blob-4 { bottom: -100px; right: -70px; }
 }
 
-@keyframes blob-float {
-	0% {
-		transform: translate3d(0, 0, 0) scale(1);
+/* --- Sötét játék-nézetek (játékos, hoszt): a pacák sötét tónussal --- */
+.play-root,
+.host-root {
+	background-color: transparent;
+	color: oklch(0.96 0.01 95);
+}
+.play-root :where(.card),
+.host-root :where(.card) {
+	background-color: oklch(0.245 0.026 290);
+	border-color: oklch(1 0 0 / 0.14);
+	color: oklch(0.96 0.01 95);
+	box-shadow: none;
+}
+.play-root :where(.input),
+.host-root :where(.input) {
+	background-color: oklch(0.245 0.026 290);
+	color: oklch(0.96 0.01 95);
+	border-color: oklch(1 0 0 / 0.42);
+}
+.play-root :where(.btn-secondary),
+.host-root :where(.btn-secondary) {
+	background-color: oklch(0.245 0.026 290);
+	color: oklch(0.96 0.01 95);
+	border-color: oklch(1 0 0 / 0.42);
+}
+
+/* Érintéses eszközön nagyobb célterületek (44px, primary 48px) */
+@media (pointer: coarse) {
+	.btn-primary,
+	.btn-secondary,
+	.btn-danger {
+		min-height: 48px;
 	}
-	33% {
-		transform: translate3d(5vw, 4vh, 0) scale(1.08);
-	}
-	66% {
-		transform: translate3d(-4vw, 7vh, 0) scale(0.94);
-	}
-	100% {
-		transform: translate3d(3vw, -4vh, 0) scale(1.05);
+	.btn-ghost {
+		min-height: 44px;
 	}
 }
 
@@ -319,6 +525,9 @@
 	.countdown-number {
 		animation: none;
 	}
+	.blob {
+		opacity: 0.4;
+	}
 	a,
 	button,
 	input,
@@ -327,8 +536,7 @@
 	summary,
 	tr,
 	[role='button'],
-	.card,
-	.logo-word {
+	.card {
 		transition: none;
 	}
 	button:hover,

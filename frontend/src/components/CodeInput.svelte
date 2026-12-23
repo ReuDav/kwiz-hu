@@ -112,9 +112,10 @@
 	{#each Array.from({ length }) as _, i}
 		<input
 			bind:this={inputs[i]}
-			class="h-12 min-w-0 max-w-14 flex-1 basis-0 rounded-xl border-2 border-slate-200 bg-white text-center text-xl font-extrabold text-slate-900 shadow-sm transition focus:border-violet-500 focus:outline-none focus:ring-4 focus:ring-violet-100 min-[360px]:h-14 min-[360px]:text-2xl sm:h-16 sm:max-w-16 sm:text-3xl"
+			class="h-14 min-w-0 max-w-14 flex-1 basis-0 rounded-[14px] border-2 border-slate-500 bg-white text-center text-2xl font-extrabold text-slate-900 transition focus:border-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-200 sm:h-16 sm:max-w-16 sm:text-3xl"
 			type="text"
 			inputmode="numeric"
+			enterkeyhint="next"
 			pattern="[0-9]*"
 			maxlength="1"
 			autocomplete="off"
