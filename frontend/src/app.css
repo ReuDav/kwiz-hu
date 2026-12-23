@@ -510,9 +510,18 @@
 	.btn-secondary,
 	.btn-danger {
 		min-height: 48px;
+		min-width: 44px;
 	}
 	.btn-ghost {
 		min-height: 44px;
+		min-width: 44px;
+	}
+	/* Szövegközi linkek: a függőleges padding növeli a találati felületet,
+	   a sor magassága nem változik. */
+	p a:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-ghost),
+	.fine a {
+		padding-top: 13px;
+		padding-bottom: 13px;
 	}
 }
 

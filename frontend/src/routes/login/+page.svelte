@@ -92,7 +92,7 @@
 				<div>
 					<div class="flex flex-wrap items-center justify-between gap-x-2">
 						<label class="label" for="password">Jelszó</label>
-						<a href="/forgot-password" class="mb-1.5 text-xs font-semibold text-violet-700 hover:underline">Elfelejtettem a jelszavam?</a>
+						<a href="/forgot-password" class="mb-1.5 inline-flex min-h-11 items-center text-xs font-semibold text-violet-700 hover:underline">Elfelejtettem a jelszavam?</a>
 					</div>
 					<input id="password" class="input" type="password" required autocomplete="current-password" bind:value={password} placeholder="••••••••" />
 				</div>
