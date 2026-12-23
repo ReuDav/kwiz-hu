@@ -633,6 +633,12 @@
 		box-shadow: 0 6px 0 -2px oklch(0.21 0.03 290 / 0.28);
 		animation: btn-lift-still 0.44s var(--ease-boing);
 	}
+	/* Sötét nézetek (játékos, hoszt): a sötét hover-árnyék eltűnne a sötét panelen,
+	   ezért világos szegély-árnyék kíséri. Fehér kártyán ez nem látszik. */
+	.play-root :where(.btn-secondary):not(:disabled):hover,
+	.host-root :where(.btn-secondary):not(:disabled):hover {
+		box-shadow: 0 8px 18px -10px oklch(0 0 0 / 0.55), 0 0 0 1.5px oklch(1 0 0 / 0.4);
+	}
 }
 @keyframes hover-boing {
 	0% { transform: translateY(0) scale(1) rotate(0deg); }

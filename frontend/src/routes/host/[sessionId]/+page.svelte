@@ -529,7 +529,7 @@
 					</button>
 				{/if}
 				{#if hs && hs.session.status === 'finished'}
-					<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-700 sm:px-4 sm:text-sm">
+					<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-violet-400 sm:px-4 sm:text-sm">
 						<BarChart3 size={15} /> Riport megnyitása
 					</a>
 				{/if}
@@ -1052,7 +1052,7 @@
 					{/if}
 
 					<div class="mt-8 flex flex-wrap justify-center gap-3">
-						<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700 sm:px-6 sm:py-3 sm:text-base">
+						<a href={`/dashboard/reports/${hs.session.id}`} class="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-violet-400 sm:px-6 sm:py-3 sm:text-base">
 							<BarChart3 size={18} /> Részletes riport
 						</a>
 						<a href="/dashboard" class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20 sm:px-6 sm:py-3 sm:text-base">
