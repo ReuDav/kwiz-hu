@@ -516,6 +516,11 @@
 		min-height: 44px;
 		min-width: 44px;
 	}
+	/* Hoszt oldal: minden gomb, ikongomb és link találati felülete legalább 44 px. */
+	.host-root :where(button, a[href]) {
+		min-height: 44px;
+		min-width: 44px;
+	}
 	/* Szövegközi linkek: a függőleges padding növeli a találati felületet,
 	   a sor magassága nem változik. */
 	p a:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-ghost),
