@@ -239,9 +239,9 @@
 		<div class="card mt-6 overflow-hidden">
 			<div class="border-b border-slate-100 px-5 py-4">
 				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Részletes eredménytábla</h2>
-				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz.</p>
+				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz. Mobilon játékos-kártyák.</p>
 			</div>
-			<div class="overflow-x-auto">
+			<div class="hidden overflow-x-auto sm:block">
 				<table class="w-full min-w-[640px] text-sm">
 					<thead>
 						<tr class="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500">
@@ -290,6 +290,49 @@
 						{/each}
 					</tbody>
 				</table>
+			</div>
+
+			<!-- Mobil (640 px alatt): játékos-kártyák -->
+			<div class="p-4 sm:hidden">
+				{#if report.players.length === 0}
+					<p class="rounded-2xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">Nincs résztvevő.</p>
+				{:else}
+					<ul class="flex flex-col gap-3">
+						{#each report.players as player (player.participant_id)}
+							<li class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+								<div class="flex items-center gap-2.5">
+									<span class="w-6 shrink-0 text-center text-sm font-bold tabular-nums text-slate-500">{player.rank}.</span>
+									<span class="text-2xl" aria-hidden="true">{avatarEmoji(player.avatar)}</span>
+									<span class="min-w-0 flex-1 break-words text-base font-bold text-slate-900">{player.nickname}</span>
+									<span class="shrink-0 text-xl font-extrabold tabular-nums text-violet-700">{player.score} <span class="text-xs font-semibold text-slate-500">pont</span></span>
+								</div>
+								<p class="mt-1.5 text-sm text-slate-600">Pontosság: <span class="font-semibold tabular-nums text-slate-900">{player.accuracy}%</span></p>
+								{#if report.questions.length > 0}
+									<ul class="mt-3 flex flex-wrap gap-1.5">
+										{#each report.questions as q, i}
+											{@const cell = cellOf(player, q)}
+											<li
+												class="inline-flex items-center gap-1.5 rounded-xl border bg-white px-2.5 py-1.5 text-xs font-semibold {cell === null ? 'border-slate-200 text-slate-500' : cell.is_correct === null ? 'border-slate-200 text-violet-700' : cell.is_correct ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'}"
+												title={cell ? `${selectedText(q, cell.selected)} (${cell.points} pont)` : 'Nincs válasz'}
+											>
+												<span class="tabular-nums">K{i + 1}</span>
+												{#if cell === null}
+													<Minus size={14} aria-label="Nincs válasz" />
+												{:else if cell.is_correct === null}
+													<span>{cellLabel(q)}</span>
+												{:else if cell.is_correct}
+													<Check size={14} aria-label="Helyes" />
+												{:else}
+													<X size={14} aria-label="Rossz" />
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 		</div>
 
