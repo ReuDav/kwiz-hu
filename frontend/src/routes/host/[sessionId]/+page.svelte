@@ -913,7 +913,7 @@
 										onclick={() => action('/sessions/next-question.php')}
 									>
 										{#if busy}<LoaderCircle class="animate-spin" size={18} />{:else}<SkipForward size={18} />{/if}
-										{hs.session.current_question_index + 1 >= hs.quiz.questions.length ? 'Befejezés' : currentQuestion.type === 'slide' ? 'Tovább' : 'Kérdés átugrása'}
+										{hs.session.current_question_index + 1 >= hs.quiz.questions.length ? 'Befejezés' : hs.session.revealed_at ? 'Következő kérdés' : currentQuestion.type === 'slide' ? 'Tovább' : 'Kérdés átugrása'}
 									</button>
 								{/if}
 							</div>
@@ -1033,9 +1033,9 @@
 					<p class="mt-1 text-slate-400">Íme a legjobb {Math.min(3, activeParticipants.length)} játékos:</p>
 
 					{#if activeParticipants.length > 0}
-						<div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+						<div class="mt-6 flex flex-wrap justify-center gap-3">
 							{#each activeParticipants.slice(0, 3) as p, i}
-								<div class="rounded-2xl bg-white/10 p-5">
+								<div class="w-full rounded-2xl bg-white/10 p-5 sm:w-56">
 									<p class="text-3xl">{['🥇', '🥈', '🥉'][i]}</p>
 									<p class="mt-2 text-3xl">{avatarEmoji(p.avatar)}</p>
 									<p class="mt-1 truncate font-bold">{p.nickname}</p>
