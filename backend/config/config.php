@@ -65,7 +65,6 @@ $config = [
         'tinypng_api_url' => rtrim($env('TINYPNG_API_URL', 'https://api.tinify.com'), '/'),
         'max_image_bytes' => 10 * 1024 * 1024,
         'max_draw_bytes' => 5 * 1024 * 1024,
-        'max_audio_bytes' => 15 * 1024 * 1024,
         'max_video_bytes' => 30 * 1024 * 1024,
     ],
     'ai' => [

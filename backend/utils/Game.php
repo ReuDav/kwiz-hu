@@ -297,6 +297,30 @@ final class Game
     }
 
     /**
+     * A munkamenet kérdései a játék sorrendjében. Keverés beállításnál a
+     * shuffle_seed dönti el a sorrendet, így minden kérés ugyanazt adja.
+     *
+     * @param array<string, mixed> $settings
+     * @param list<array<string, mixed>> $questions
+     * @return list<array<string, mixed>>
+     */
+    public static function sessionQuestions(array $settings, array $questions): array
+    {
+        $seed = (int) ($settings['shuffle_seed'] ?? 0);
+        if (empty($settings['shuffle_questions']) || $seed <= 0 || count($questions) < 2) {
+            return $questions;
+        }
+        $order = self::shuffleOrder(count($questions), $seed);
+        $out = [];
+        foreach ($order as $i) {
+            if (isset($questions[$i])) {
+                $out[] = $questions[$i];
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Szavazás összesítő egy kérdésre (opciónkénti darabszám és összes szavazat).
      *
      * @return array{counts: array<string, int>, total: int}
@@ -382,11 +406,6 @@ final class Game
                     'width' => (int) ($meta['width'] ?? 800),
                     'height' => (int) ($meta['height'] ?? 500),
                 ];
-                $options = [];
-                break;
-            case 'audio_response':
-            case 'video_response':
-                $publicMeta = ['max_seconds' => (int) ($meta['max_seconds'] ?? 30)];
                 $options = [];
                 break;
             case 'slide':
@@ -786,16 +805,12 @@ final class Game
             return ['x' => round($x, 2), 'y' => round($y, 2)];
         }
 
-        if ($type === 'draw' || $type === 'audio_response' || $type === 'video_response') {
+        if ($type === 'draw') {
             if (!is_string($selected)) {
                 throw new InvalidArgumentException('Hiányzó válasz.');
             }
             $data = trim($selected);
-            $prefixes = match ($type) {
-                'draw' => ['data:image/png;base64,', 'data:image/jpeg;base64,'],
-                'audio_response' => ['data:audio/'],
-                'video_response' => ['data:video/'],
-            };
+            $prefixes = ['data:image/png;base64,', 'data:image/jpeg;base64,'];
             $ok = false;
             foreach ($prefixes as $prefix) {
                 if (str_starts_with($data, $prefix)) {

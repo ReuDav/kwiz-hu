@@ -50,7 +50,7 @@ $settings = $p['settings'];
 $gameStyle = (string) ($settings['game_style'] ?? 'classic');
 $powerupsEnabled = Game::powerupsEnabled($settings);
 
-$questions = Quiz::fetchQuestions($db, (int) $p['quiz_id'], true);
+$questions = Game::sessionQuestions($settings, Quiz::fetchQuestions($db, (int) $p['quiz_id'], true));
 $count = count($questions);
 
 $isHostPaced = ($mode === 'live' && $pace === 'instructor');
@@ -82,7 +82,7 @@ if ($startedAt === null) {
 // null = időtúllépés (nem érkezett válasz)
 $isTimeout = !$hasMediaUpload && $selectedRaw === null;
 $uploadedFilename = null;
-$mediaTypes = ['draw', 'audio_response', 'video_response'];
+$mediaTypes = ['draw'];
 if (in_array($question['type'], $mediaTypes, true)) {
     if ($isTimeout) {
         $selected = null;

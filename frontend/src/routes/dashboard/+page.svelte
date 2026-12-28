@@ -48,6 +48,7 @@
 	let editingGroup = $state<ParticipantGroup | null>(null);
 	let mailingSession = $state<Session | null>(null);
 	let ownClass = $state(false);
+	let shuffleQuestions = $state(false);
 
 	const activeSessions = $derived(sessions.filter((s) => s.status === 'active').length);
 	const totalPlayers = $derived(sessions.reduce((sum, s) => sum + (s.participant_count ?? 0), 0));
@@ -113,6 +114,7 @@
 		gameStyle = 'classic';
 		expiresMinutes = 1440;
 		ownClass = false;
+		shuffleQuestions = false;
 		hostError = '';
 	}
 
@@ -130,6 +132,7 @@
 					pace_type: pace,
 					game_style: gameStyle,
 					expires_in_minutes: expiresMinutes,
+					shuffle_questions: shuffleQuestions,
 					own_class: mode === 'assigned' ? ownClass : false
 				}
 			});
@@ -535,6 +538,14 @@
 						</button>
 					</div>
 				</div>
+
+				<label class="flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-slate-200/80 bg-white/60 p-3.5">
+					<input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent-line)]" bind:checked={shuffleQuestions} />
+					<span class="min-w-0">
+						<span class="block text-sm font-semibold text-slate-800">Kérdések keverése</span>
+						<span class="mt-0.5 block text-xs text-slate-500">A kérdések véletlen sorrendben jönnek, mindenki ugyanabban a sorrendben. A válaszok sorrendje eddig is keveredett.</span>
+					</span>
+				</label>
 
 				{#if hostError}
 					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{hostError}</p>

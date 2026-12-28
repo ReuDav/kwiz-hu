@@ -4,7 +4,7 @@ import type { Question, QuestionMetadata, QuestionType } from './types';
 export const OPTION_TYPES: QuestionType[] = ['multiple_choice', 'multiple_select', 'true_false', 'poll'];
 
 /** Kézi pontozású típusok (a hoszt értékeli utólag). */
-export const MANUAL_TYPES: QuestionType[] = ['open_ended', 'draw', 'audio_response', 'video_response'];
+export const MANUAL_TYPES: QuestionType[] = ['open_ended', 'draw'];
 
 /** Típusok, amelyeknél nincs automatikus jó/rossz értékelés. */
 export const UNSCORED_TYPES: QuestionType[] = ['poll', ...MANUAL_TYPES, 'slide', 'discussion_board'];
@@ -35,7 +35,6 @@ export function defaultMetadata(type: QuestionType): QuestionMetadata {
 	}
 	if (type === 'hotspot') return { image_url: '', target_zone: { x: 50, y: 50, radius: 10 } };
 	if (type === 'draw') return { width: 800, height: 500 };
-	if (type === 'audio_response' || type === 'video_response') return { max_seconds: 30 };
 	if (type === 'math_response') return { equivalence: true };
 	if (type === 'graphing') return { graph_type: 'point', range: 10, correct_points: [{ x: 1, y: 1 }] };
 	if (type === 'hot_text') return { partial_scoring: true };

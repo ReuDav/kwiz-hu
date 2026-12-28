@@ -60,7 +60,7 @@ CREATE TABLE `quizzes` (
 
 -- 3. Kérdések
 -- question_type: multiple_choice | multiple_select | true_false | fill_in_the_blank | open_ended |
---   poll | reorder | match | drag_and_drop | hotspot | draw | audio_response | video_response | slide |
+--   poll | reorder | match | drag_and_drop | hotspot | draw | slide |
 --   math_response | graphing | hot_text | categorize | drop_down | labeling | discussion_board | multi_part
 -- options_json: ["A", "B", "C"] ; correct_answers_json: [0] / [1,2] / ["válasz"]
 CREATE TABLE `questions` (
@@ -71,7 +71,7 @@ CREATE TABLE `questions` (
     'multiple_choice', 'multiple_select', 'true_false',
     'fill_in_the_blank', 'open_ended', 'poll',
     'reorder', 'match', 'drag_and_drop',
-    'hotspot', 'draw', 'audio_response', 'video_response', 'slide',
+    'hotspot', 'draw', 'slide',
     'math_response', 'graphing', 'hot_text', 'categorize',
     'drop_down', 'labeling', 'discussion_board', 'multi_part'
   ) NOT NULL DEFAULT 'multiple_choice',

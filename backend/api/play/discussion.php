@@ -37,7 +37,7 @@ if ($status !== 'active') {
     Response::error('A játék nem aktív.', 422);
 }
 
-$questions = Quiz::fetchQuestions($db, (int) $p['quiz_id'], true);
+$questions = Game::sessionQuestions($p['settings'], Quiz::fetchQuestions($db, (int) $p['quiz_id'], true));
 $count = count($questions);
 $isHostPaced = ($mode === 'live' && $pace === 'instructor');
 $activeIndex = $isHostPaced ? (int) $p['session_index'] : (int) $p['current_question_index'];

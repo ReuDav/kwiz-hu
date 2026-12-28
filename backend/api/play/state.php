@@ -36,7 +36,7 @@ $quizStmt = $db->prepare('SELECT id, title FROM quizzes WHERE id = ? LIMIT 1');
 $quizStmt->execute([(int) $p['quiz_id']]);
 $quizRow = $quizStmt->fetch() ?: ['id' => (int) $p['quiz_id'], 'title' => ''];
 
-$questions = Quiz::fetchQuestions($db, (int) $p['quiz_id'], true);
+$questions = Game::sessionQuestions($settings, Quiz::fetchQuestions($db, (int) $p['quiz_id'], true));
 $count = count($questions);
 
 $isHostPaced = ($mode === 'live' && $pace === 'instructor');

@@ -23,8 +23,6 @@ final class Quiz
         'drag_and_drop',
         'hotspot',
         'draw',
-        'audio_response',
-        'video_response',
         'slide',
         'math_response',
         'graphing',
@@ -46,10 +44,10 @@ final class Quiz
     ];
 
     /** Típusok, amelyeknél nincs automatikus jó/rossz értékelés. */
-    public const UNSCORED_TYPES = ['poll', 'open_ended', 'draw', 'audio_response', 'video_response', 'slide', 'discussion_board'];
+    public const UNSCORED_TYPES = ['poll', 'open_ended', 'draw', 'slide', 'discussion_board'];
 
     /** Típusok, amelyeket a hoszt utólag pontoz. */
-    public const MANUAL_TYPES = ['open_ended', 'draw', 'audio_response', 'video_response'];
+    public const MANUAL_TYPES = ['open_ended', 'draw'];
 
     public const TYPE_LABELS = [
         'multiple_choice' => 'Egyszeres választás',
@@ -63,8 +61,6 @@ final class Quiz
         'drag_and_drop' => 'Húzd és ejtsd',
         'hotspot' => 'Képre kattintás',
         'draw' => 'Rajzolós válasz',
-        'audio_response' => 'Hangválasz',
-        'video_response' => 'Videóválasz',
         'slide' => 'Információs dia',
         'math_response' => 'Matematikai válasz',
         'graphing' => 'Grafikon rajzolása',
@@ -226,18 +222,13 @@ final class Quiz
 
             case 'open_ended':
             case 'draw':
-            case 'audio_response':
-            case 'video_response':
             case 'slide':
                 $options = [];
                 $correct = [];
                 if ($type === 'slide') {
                     $points = 0;
                 }
-                if ($type === 'audio_response' || $type === 'video_response') {
-                    $maxSeconds = (int) ($rawMeta['max_seconds'] ?? 30);
-                    $metadata = ['max_seconds' => max(5, min(120, $maxSeconds))];
-                } elseif ($type === 'draw') {
+                if ($type === 'draw') {
                     $metadata = [
                         'width' => max(300, min(1600, (int) ($rawMeta['width'] ?? 800))),
                         'height' => max(200, min(1200, (int) ($rawMeta['height'] ?? 500))),
@@ -825,6 +816,20 @@ final class Quiz
     }
 
     /**
+     * Munkamenet nyers beállításai (settings_json).
+     *
+     * @return array<string, mixed>
+     */
+    public static function sessionSettings(PDO $db, int $sessionId): array
+    {
+        $stmt = $db->prepare('SELECT settings_json FROM sessions WHERE id = ? LIMIT 1');
+        $stmt->execute([$sessionId]);
+        $raw = $stmt->fetchColumn();
+        $settings = json_decode((string) ($raw !== false ? $raw : '{}'), true);
+        return is_array($settings) ? $settings : [];
+    }
+
+    /**
      * DB sor -> API munkamenet objektum.
      *
      * @param array<string, mixed> $row
@@ -852,6 +857,7 @@ final class Quiz
                 'game_style' => (string) ($settings['game_style'] ?? 'classic'),
                 'show_correct_after' => (bool) ($settings['show_correct_after'] ?? true),
                 'powerups' => (bool) ($settings['powerups'] ?? true),
+                'shuffle_questions' => (bool) ($settings['shuffle_questions'] ?? false),
                 'own_class' => (bool) ($settings['own_class'] ?? false),
             ],
             'expires_at' => iso_utc($row['expires_at'] !== null ? (string) $row['expires_at'] : null),

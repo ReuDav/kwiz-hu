@@ -12,6 +12,7 @@
 	import { isOptionType, isRevealableType } from '$lib/questions';
 	import Leaderboard from '$components/Leaderboard.svelte';
 	import StartCountdown from '$components/StartCountdown.svelte';
+	import ConnectionStatus from '$components/ConnectionStatus.svelte';
 	import QRCode from 'qrcode';
 	import {
 		Play,
@@ -78,6 +79,34 @@
 	let loadQueued = false;
 	let refreshScheduled = false;
 
+	// Kapcsolatjelzés: valós idejű vagy API kiesés esetén kis sáv, helyreálláskor rövid visszajelzés.
+	let sseEverConnected = false;
+	let sseLost = $state(false);
+	let apiLost = $state(false);
+	let connectionRestored = $state(false);
+	let connectionHadLoss = false;
+	let connectionTimer: ReturnType<typeof setTimeout> | undefined;
+	const connectionLost = $derived(sseLost || apiLost);
+
+	$effect(() => {
+		if (connectionLost) {
+			connectionHadLoss = true;
+			connectionRestored = false;
+			if (connectionTimer) {
+				clearTimeout(connectionTimer);
+				connectionTimer = undefined;
+			}
+		} else if (connectionHadLoss) {
+			connectionHadLoss = false;
+			connectionRestored = true;
+			if (connectionTimer) clearTimeout(connectionTimer);
+			connectionTimer = setTimeout(() => {
+				connectionRestored = false;
+				connectionTimer = undefined;
+			}, 3500);
+		}
+	});
+
 	onMount(async () => {
 		auth.init();
 		if (!auth.token) {
@@ -85,6 +114,8 @@
 			return;
 		}
 		nowTimer = setInterval(() => (nowTs = Date.now()), 3000);
+		window.addEventListener('offline', onWindowOffline);
+		window.addEventListener('online', onWindowOnline);
 		await load();
 		loading = false;
 		if (!fatal) {
@@ -99,6 +130,9 @@
 		if (nowTimer) clearInterval(nowTimer);
 		if (countdownTimer) clearInterval(countdownTimer);
 		if (autoNextTimer) clearTimeout(autoNextTimer);
+		if (connectionTimer) clearTimeout(connectionTimer);
+		window.removeEventListener('offline', onWindowOffline);
+		window.removeEventListener('online', onWindowOnline);
 		closeSse();
 	});
 
@@ -125,10 +159,21 @@
 
 	function closeSse() {
 		sseConnected = false;
+		sseEverConnected = false;
+		sseLost = false;
 		if (sse) {
 			sse.close();
 			sse = null;
 		}
+	}
+
+	function onWindowOffline() {
+		apiLost = true;
+	}
+
+	function onWindowOnline() {
+		if (destroyed) return;
+		void load();
 	}
 
 	function schedulePoll() {
@@ -161,6 +206,8 @@
 		es.onopen = () => {
 			if (sse !== es) return;
 			sseConnected = true;
+			sseEverConnected = true;
+			sseLost = false;
 			schedulePoll();
 		};
 		es.addEventListener('update', () => {
@@ -174,6 +221,11 @@
 				// Az SSE kiszolgáló nincs bekapcsolva vagy elutasította: marad a polling
 				es.close();
 				sse = null;
+				sseEverConnected = false;
+				sseLost = false;
+			} else if (sseEverConnected) {
+				// A valós idejű kapcsolat kiesett, a böngésző újrapróbálkozik.
+				sseLost = true;
 			}
 			schedulePoll();
 		};
@@ -188,6 +240,7 @@
 		loadInFlight = true;
 		try {
 			const data = await api<HostState>(`/sessions/show.php?id=${sessionId}`, { auth: true });
+			apiLost = false;
 			hs = data;
 			syncViolations(data.violations ?? []);
 			// Indításkori 3-2-1 visszaszámlálás: a játék kezdete a jövőben van.
@@ -208,6 +261,9 @@
 				}
 			}
 		} catch (e) {
+			if (e instanceof ApiError && e.status === 0) {
+				apiLost = true;
+			}
 			if (e instanceof ApiError && e.status === 401) {
 				auth.logout();
 				goto('/login');
@@ -598,6 +654,10 @@
 		</div>
 	</header>
 
+	{#if !fatal}
+		<ConnectionStatus lost={connectionLost} restored={connectionRestored} />
+	{/if}
+
 	<main class="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
 		{#if fatal}
 			<div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-center sm:p-8">
@@ -942,7 +1002,7 @@
 								{:else}
 									<div class="mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-slate-700">
 										<p class="font-bold text-violet-700">
-											{currentQuestion.type === 'open_ended' ? 'Nyitott kérdés' : currentQuestion.type === 'draw' ? 'Rajzolós válasz' : currentQuestion.type === 'audio_response' ? 'Hangválasz' : 'Videóválasz'}
+											{currentQuestion.type === 'open_ended' ? 'Nyitott kérdés' : 'Rajzolós válasz'}
 										</p>
 										<p class="mt-1">Automatikus pontozás nincs. A válaszok a riportban pontozhatók kézzel.</p>
 									</div>

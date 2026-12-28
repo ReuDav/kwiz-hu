@@ -8,6 +8,7 @@
 	import PowerBar from '$components/PowerBar.svelte';
 	import QuestionLoader from '$components/QuestionLoader.svelte';
 	import StartCountdown from '$components/StartCountdown.svelte';
+	import ConnectionStatus from '$components/ConnectionStatus.svelte';
 	import RichText from '$components/RichText.svelte';
 	import QuestionImage from '$components/QuestionImage.svelte';
 	import { POWERUP_LABELS, POWERUP_DESCRIPTIONS } from '$lib/types';
@@ -28,8 +29,6 @@
 		Hourglass,
 		Pause,
 		Eye,
-		Mic,
-		Video,
 		Eraser,
 		ThumbsUp,
 		MessageCircle,
@@ -68,15 +67,6 @@
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let drawing = false;
 	let lastPoint = { x: 0, y: 0 };
-	let recording = $state(false);
-	let recordSec = $state(0);
-	let recordedBlob = $state<Blob | null>(null);
-	let recordedPreviewUrl = $state('');
-	let recordError = $state('');
-	let recorder: MediaRecorder | null = null;
-	let recordChunks: BlobPart[] = [];
-	let recordTimer: ReturnType<typeof setInterval> | undefined;
-	let mediaStream: MediaStream | null = null;
 	let submitting = $state(false);
 	let answerError = $state('');
 
@@ -151,6 +141,34 @@
 	let sseConnected = $state(false);
 	let refreshScheduled = false;
 
+	// Kapcsolatjelzés: valós idejű vagy API kiesés esetén kis sáv, helyreálláskor rövid visszajelzés.
+	let sseEverConnected = false;
+	let sseLost = $state(false);
+	let apiLost = $state(false);
+	let connectionRestored = $state(false);
+	let connectionHadLoss = false;
+	let connectionTimer: ReturnType<typeof setTimeout> | undefined;
+	const connectionLost = $derived(sseLost || apiLost);
+
+	$effect(() => {
+		if (connectionLost) {
+			connectionHadLoss = true;
+			connectionRestored = false;
+			if (connectionTimer) {
+				clearTimeout(connectionTimer);
+				connectionTimer = undefined;
+			}
+		} else if (connectionHadLoss) {
+			connectionHadLoss = false;
+			connectionRestored = true;
+			if (connectionTimer) clearTimeout(connectionTimer);
+			connectionTimer = setTimeout(() => {
+				connectionRestored = false;
+				connectionTimer = undefined;
+			}, 3500);
+		}
+	});
+
 	const question = $derived(game?.question ?? null);
 	const baseRemainingMs = $derived(paused ? pausedRemainingMs : Math.max(0, deadline - now));
 	const remainingMs = $derived(guardKind !== null ? guardFrozenRemaining : baseRemainingMs);
@@ -206,6 +224,8 @@
 
 	onMount(async () => {
 		installGuard();
+		window.addEventListener('offline', onWindowOffline);
+		window.addEventListener('online', onWindowOnline);
 		const t = getParticipantToken(sessionId);
 		if (!t) {
 			fatal = 'Ehhez a játékhoz nincs mentett belépésed. Csatlakozz az 5 jegyű kóddal!';
@@ -229,21 +249,13 @@
 		destroyed = true;
 		if (pollTimer) clearTimeout(pollTimer);
 		if (tickTimer) clearInterval(tickTimer);
-		if (recordTimer) clearInterval(recordTimer);
 		if (noticeTimer) clearTimeout(noticeTimer);
 		if (powerTimer) clearTimeout(powerTimer);
-		try {
-			stopRecording();
-		} catch {
-			// csendben
-		}
-		mediaStream?.getTracks().forEach((t) => t.stop());
-		if (recordedPreviewUrl) {
-			URL.revokeObjectURL(recordedPreviewUrl);
-			recordedPreviewUrl = '';
-		}
 		sse?.close();
 		sse = null;
+		window.removeEventListener('offline', onWindowOffline);
+		window.removeEventListener('online', onWindowOnline);
+		if (connectionTimer) clearTimeout(connectionTimer);
 		document.removeEventListener('fullscreenchange', onFsChange);
 		document.removeEventListener('contextmenu', onGuardContextMenu, true);
 		document.removeEventListener('keydown', onGuardKeydown, true);
@@ -288,10 +300,21 @@
 
 	function closeSse() {
 		sseConnected = false;
+		sseEverConnected = false;
+		sseLost = false;
 		if (sse) {
 			sse.close();
 			sse = null;
 		}
+	}
+
+	function onWindowOffline() {
+		apiLost = true;
+	}
+
+	function onWindowOnline() {
+		if (destroyed || fatal) return;
+		void load(armed && !feedback);
 	}
 
 	// A hoszt kitiltotta vagy eltávolította a játékost: tiszta üzenet, minden háttérfolyamat leáll.
@@ -303,13 +326,6 @@
 		answerError = '';
 		stopTimers();
 		clearParticipantToken(sessionId);
-		try {
-			stopRecording();
-		} catch {
-			// csendben
-		}
-		mediaStream?.getTracks().forEach((t) => t.stop());
-		mediaStream = null;
 	}
 
 	// Kitiltás hiba: az API 403-at ad vissza kicked jelöléssel (vagy a kitiltás szövegével).
@@ -347,6 +363,8 @@
 		es.onopen = () => {
 			if (sse !== es) return;
 			sseConnected = true;
+			sseEverConnected = true;
+			sseLost = false;
 			schedulePoll();
 		};
 		es.addEventListener('update', () => {
@@ -360,6 +378,11 @@
 				// Az SSE kiszolgáló nincs bekapcsolva vagy elutasította: marad a polling
 				es.close();
 				sse = null;
+				sseEverConnected = false;
+				sseLost = false;
+			} else if (sseEverConnected) {
+				// A valós idejű kapcsolat kiesett, a böngésző újrapróbálkozik.
+				sseLost = true;
 			}
 			schedulePoll();
 		};
@@ -536,8 +559,12 @@
 			const data = await api<PlayState>(
 				`/play/state.php?token=${encodeURIComponent(token)}&arm=${armParam ? 1 : 0}`
 			);
+			apiLost = false;
 			applyState(data);
 		} catch (e) {
+			if (e instanceof ApiError && e.status === 0) {
+				apiLost = true;
+			}
 			if (isKickedError(e)) {
 				setRemoved('A hoszt kitiltott ebből a játékból.', true);
 			} else if (e instanceof ApiError && e.status === 404) {
@@ -655,10 +682,7 @@
 		dndSelections = Array.isArray(answer) && q.type === 'drag_and_drop' ? [...(answer as string[])] : Array(blankCount).fill('');
 		activeChip = null;
 		hotspotPick = answer && typeof answer === 'object' && 'x' in answer && 'y' in answer ? { x: Number((answer as { x: number }).x), y: Number((answer as { y: number }).y) } : null;
-		clearRecordingPreview();
 		hasDrawn = false;
-		recordError = '';
-		recordSec = 0;
 
 		mathText = typeof answer === 'string' && q.type === 'math_response' ? answer : '';
 		const gAns = answer && typeof answer === 'object' && 'points' in answer ? (answer as { points: { x: number; y: number }[] }).points : [];
@@ -1036,75 +1060,6 @@
 		await submit(null, { blob, filename: 'rajz.png' });
 	}
 
-	// ---- Hang / videó rögzítés ----
-	function clearRecordingPreview() {
-		if (recordedPreviewUrl) {
-			URL.revokeObjectURL(recordedPreviewUrl);
-			recordedPreviewUrl = '';
-		}
-		recordedBlob = null;
-	}
-
-	async function startRecording() {
-		if (!game?.question) return;
-		recordError = '';
-		if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-			recordError = 'A böngésződ nem támogatja a felvételt.';
-			return;
-		}
-		try {
-			const isVideo = game.question.type === 'video_response';
-			mediaStream = await navigator.mediaDevices.getUserMedia(isVideo ? { audio: true, video: true } : { audio: true });
-			const preferred = isVideo
-				? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
-				: ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
-			const mimeType = preferred.find((type) => MediaRecorder.isTypeSupported(type));
-			recorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
-			recordChunks = [];
-			recorder.ondataavailable = (ev: BlobEvent) => {
-				if (ev.data && ev.data.size > 0) recordChunks.push(ev.data);
-			};
-			recorder.onstop = () => {
-				const blob = new Blob(recordChunks, { type: recorder?.mimeType || (isVideo ? 'video/webm' : 'audio/webm') });
-				if (recordedPreviewUrl) URL.revokeObjectURL(recordedPreviewUrl);
-				recordedBlob = blob;
-				recordedPreviewUrl = URL.createObjectURL(blob);
-				mediaStream?.getTracks().forEach((t) => t.stop());
-				mediaStream = null;
-			};
-			recorder.start();
-			recording = true;
-			recordSec = 0;
-			if (recordTimer) clearInterval(recordTimer);
-			recordTimer = setInterval(() => {
-				recordSec += 1;
-				const max = Number(game?.question?.metadata?.max_seconds ?? 30);
-				if (recordSec >= max) stopRecording();
-			}, 1000);
-		} catch {
-			recordError = 'Nem kaptunk engedélyt a mikrofon/kamera használatához.';
-			recording = false;
-		}
-	}
-
-	function stopRecording() {
-		if (recordTimer) clearInterval(recordTimer);
-		recordTimer = undefined;
-		recording = false;
-		if (recorder && recorder.state !== 'inactive') recorder.stop();
-	}
-
-	async function submitRecorded() {
-		if (!recordedBlob || !game?.question) {
-			answerError = 'Előbb készíts felvételt!';
-			return;
-		}
-		const isVideo = game.question.type === 'video_response';
-		const type = recordedBlob.type;
-		const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : 'webm';
-		await submit(null, { blob: recordedBlob, filename: (isVideo ? 'video' : 'hang') + '.' + ext });
-	}
-
 	// ---- Matematikai válasz ----
 	function submitMath(event: SubmitEvent) {
 		event.preventDefault();
@@ -1296,7 +1251,6 @@
 	}
 
 	function leave() {
-		stopRecording();
 		clearParticipantToken(sessionId);
 		goto('/');
 	}
@@ -1332,8 +1286,6 @@
 			}).join(' | ');
 		}
 		if (type === 'draw') return 'Rajz elküldve';
-		if (type === 'audio_response') return 'Hangfelvétel elküldve';
-		if (type === 'video_response') return 'Videófelvétel elküldve';
 		if (type === 'slide') return 'Dia megtekintve';
 		if (type === 'reorder' && Array.isArray(value)) return (value as string[]).join(' → ');
 		if (type === 'drag_and_drop' && Array.isArray(value)) return (value as string[]).join(' | ');
@@ -1384,7 +1336,7 @@
 			const parts = Array.isArray(meta?.parts) ? (meta!.parts as MultiPartQuestion[]) : [];
 			return parts.map((p, i) => `${String.fromCharCode(65 + i)}: ${correctText(p.type, p.options, p.correct_answers ?? [], p.metadata)}`).join(' | ');
 		}
-		if (type === 'draw' || type === 'audio_response' || type === 'video_response') return 'A hoszt értékeli.';
+		if (type === 'draw') return 'A hoszt értékeli.';
 		if (type === 'slide') return '–';
 		if (type === 'reorder') return correct.map((c) => String(c)).join(' → ');
 		if (type === 'match') {
@@ -1461,6 +1413,10 @@
 				<button type="button" class="shrink-0 rounded-full px-2 text-violet-200 hover:text-white" aria-label="Értesítés bezárása" onclick={() => (noticeToast = null)}>×</button>
 			</div>
 		</div>
+	{/if}
+
+	{#if !fatal}
+		<ConnectionStatus lost={connectionLost} restored={connectionRestored} />
 	{/if}
 
 	<!-- Felső sáv -->
@@ -1617,10 +1573,6 @@
 										<p class="text-xs text-slate-400">A te válaszod</p>
 										{#if r.type === 'draw'}
 											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" class="mt-1 max-h-64 max-w-full rounded-lg border border-slate-200 bg-white" />
-										{:else if r.type === 'audio_response'}
-											<audio controls src={(r.my_answer as { media: string }).media} class="mt-1 w-full"></audio>
-										{:else}
-											<video controls src={(r.my_answer as { media: string }).media} class="mt-1 max-h-64 w-full max-w-full rounded-lg"><track kind="captions" /></video>
 										{/if}
 									</div>
 								{/if}
@@ -2176,38 +2128,6 @@
 									Rajz beküldése
 								</button>
 							</div>
-						{:else if question.type === 'audio_response' || question.type === 'video_response'}
-							<p class="mb-3 text-sm text-slate-500">
-								{question.type === 'audio_response' ? 'Készíts hangfelvételt' : 'Készíts videófelvételt'} (max. {Number(question.metadata?.max_seconds ?? 30)} mp).
-							</p>
-							{#if recordError}<p class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-semibold text-rose-700">{recordError}</p>{/if}
-							<div class="flex flex-wrap items-center gap-3">
-								{#if !recording}
-									<button type="button" class="btn-primary !py-3" disabled={submitting} onclick={startRecording}>
-										{#if question.type === 'video_response'}<Video size={18} />{:else}<Mic size={18} />{/if}
-										{recordedBlob ? 'Újrafelvétel' : 'Felvétel indítása'}
-									</button>
-								{:else}
-									<button type="button" class="rounded-xl bg-rose-600 px-5 py-3 font-bold text-white" onclick={stopRecording}>
-										■ Leállítás ({recordSec} mp)
-									</button>
-								{/if}
-								{#if recordedBlob && !recording}
-									<button type="button" class="btn-secondary !py-3" disabled={submitting} onclick={submitRecorded}>
-										{#if submitting}<LoaderCircle class="animate-spin" size={18} />{:else}<Send size={18} />{/if}
-										Felvétel beküldése
-									</button>
-								{/if}
-							</div>
-							{#if recordedPreviewUrl && !recording}
-								<div class="mt-4">
-									{#if question.type === 'video_response'}
-										<video controls src={recordedPreviewUrl} class="max-h-64 w-full rounded-xl bg-black"><track kind="captions" /></video>
-									{:else}
-										<audio controls src={recordedPreviewUrl} class="w-full"></audio>
-									{/if}
-								</div>
-							{/if}
 						{:else if question.type === 'hot_text'}
 							<p class="mb-3 text-sm text-slate-500">Kattints a szöveg azon részeire, amelyekre a kérdés vonatkozik{question.metadata?.partial_scoring !== false ? ' (részpontszám is jár)' : ''}.</p>
 							<div class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-4 text-lg font-semibold leading-relaxed text-slate-800">

@@ -26,11 +26,15 @@ if ($mode === 'assigned') {
     $paceType = 'player';
 }
 $gameStyle = (string) ($body['game_style'] ?? 'classic') === 'test' ? 'test' : 'classic';
+// Kérdések keverése: a sorrendet a munkamenet véletlen magja dönti el, így mindenki ugyanazt látja.
+$shuffleQuestions = (bool) ($body['shuffle_questions'] ?? false) && count($quiz['questions']) > 1;
 
 $settings = [
     'game_style' => $gameStyle,
     'show_correct_after' => array_key_exists('show_correct_after', $body) ? (bool) $body['show_correct_after'] : true,
     'powerups' => $gameStyle === 'classic' && (array_key_exists('powerups', $body) ? (bool) $body['powerups'] : true),
+    'shuffle_questions' => $shuffleQuestions,
+    'shuffle_seed' => $shuffleQuestions ? random_int(1, 2000000000) : 0,
     // Saját osztály részére: a belépőnél osztály és tagozat választó jelenik meg.
     'own_class' => $mode === 'assigned' && (bool) ($body['own_class'] ?? false),
 ];

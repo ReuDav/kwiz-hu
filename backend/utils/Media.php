@@ -9,16 +9,12 @@ if (!defined('WAYGROUND')) {
 /**
  * Médiafeltöltések kezelése.
  * - Képek: WebP-be konvertálás TinyPNG API-val (ha van kulcs), különben GD-vel.
- * - Hang és videó: az eredeti formátumában tárolódik, a saját MIME-típusával.
+ * - Kérdésvideó: az eredeti formátumában tárolódik, a saját MIME-típusával.
  * A fájlok a backend/storage/media mappában, véletlen névvel tárolódnak.
  */
 final class Media
 {
     private const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
-    private const AUDIO_MIMES = [
-        'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a',
-        'audio/wav', 'audio/x-wav', 'video/webm', 'video/mp4', 'video/ogg',
-    ];
     private const VIDEO_MIMES = [
         'video/webm', 'video/mp4', 'video/quicktime', 'video/ogg', 'video/x-matroska',
     ];
@@ -66,7 +62,7 @@ final class Media
     }
 
     /**
-     * Játékos médiaválaszának mentése (rajz, hang, videó).
+     * Játékos médiaválaszának mentése (rajz).
      *
      * @return array{filename:string,url:string,type:string,mime:string,size:int}
      */
@@ -87,28 +83,6 @@ final class Media
                 'mime' => 'image/webp',
                 'size' => $saved['size'],
             ];
-        }
-
-        if ($questionType === 'audio_response') {
-            return self::storeOriginal(
-                $file,
-                self::limit('max_audio_bytes', 15 * 1024 * 1024),
-                'A hangfelvétel',
-                self::AUDIO_MIMES,
-                'Csak audio fájl (WebM, OGG, MP3, M4A, WAV) tölthető fel.',
-                'audio'
-            );
-        }
-
-        if ($questionType === 'video_response') {
-            return self::storeOriginal(
-                $file,
-                self::limit('max_video_bytes', 30 * 1024 * 1024),
-                'A videófelvétel',
-                self::VIDEO_MIMES,
-                'Csak videó fájl (WebM, MP4, MOV, OGG) tölthető fel.',
-                'video'
-            );
         }
 
         throw new InvalidArgumentException('Ehhez a kérdéstípushoz nem tölthető fel média.');

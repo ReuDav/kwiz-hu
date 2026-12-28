@@ -742,21 +742,6 @@
 		<p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
 			A játékos rajztáblán (canvas) rajzol választ, ami képként kerül a riportba. Automatikus pont nincs; a hoszt pontozza.
 		</p>
-	{:else if question.type === 'audio_response' || question.type === 'video_response'}
-		<div class="mt-4 max-w-xs">
-			<span class="label">Maximális hossz (másodperc)</span>
-			<input
-				class="input"
-				type="number"
-				min="5"
-				max="120"
-				value={question.metadata.max_seconds ?? 30}
-				oninput={(e) => (question.metadata.max_seconds = Number(e.currentTarget.value))}
-			/>
-			<p class="mt-1 text-xs text-slate-500">
-				A játékos a böngészőjében rögzít {question.type === 'audio_response' ? 'hangfelvételt' : 'videófelvételt'} (mikrofon/kamera engedéllyel). A hoszt pontozza.
-			</p>
-		</div>
 	{:else if question.type === 'math_response'}
 		<div class="mt-4">
 			<span class="label">Elfogadott helyes válaszok (szám, tört vagy kifejezés)</span>

@@ -51,7 +51,7 @@ if (!Game::powerupsEnabled($p['settings'])) {
 // Kérdéshez kötött képességeknél az aktuális kérdést is ellenőrizzük.
 $question = null;
 if ($powerup !== 'gift') {
-    $questions = Quiz::fetchQuestions($db, (int) $p['quiz_id'], true);
+    $questions = Game::sessionQuestions($p['settings'], Quiz::fetchQuestions($db, (int) $p['quiz_id'], true));
     $count = count($questions);
     $isHostPaced = ($mode === 'live' && $pace === 'instructor');
     $activeIndex = $isHostPaced ? (int) $p['session_index'] : (int) $p['current_question_index'];

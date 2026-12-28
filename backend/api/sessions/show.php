@@ -62,7 +62,7 @@ foreach ($stmt->fetchAll() as $row) {
 
 // Statisztika az aktuális kérdésre
 $questionIndex = (int) $session['current_question_index'];
-$questions = $quiz['questions'] ?? [];
+$questions = Game::sessionQuestions(Quiz::sessionSettings($db, $id), $quiz['questions'] ?? []);
 $currentQuestion = $questions[$questionIndex] ?? null;
 $answered = 0;
 $optionCounts = [];

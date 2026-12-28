@@ -96,8 +96,6 @@ function xl_answer_text(array $q, mixed $selected): string
             $pts = is_array($selected['points'] ?? null) ? $selected['points'] : [];
             return implode(', ', array_map(static fn ($p) => '(' . ($p['x'] ?? 0) . '; ' . ($p['y'] ?? 0) . ')', $pts));
         case 'draw':
-        case 'audio_response':
-        case 'video_response':
             return 'Média válasz';
         case 'slide':
             return 'Dia megtekintve';
@@ -185,8 +183,6 @@ function xl_correct_text(array $q): string
         case 'discussion_board':
             return '–';
         case 'draw':
-        case 'audio_response':
-        case 'video_response':
             return 'Kézi értékelés';
         case 'multi_part':
             $parts = is_array($meta['parts'] ?? null) ? array_values($meta['parts']) : [];

@@ -23,7 +23,7 @@ if ($session['mode'] !== 'live' || $session['pace_type'] !== 'instructor') {
     Response::error('A helyes válasz felfedése csak hoszt vezérelt élő játékban működik.', 422);
 }
 
-$questions = Quiz::fetchQuestions($db, (int) $session['quiz_id'], false);
+$questions = Game::sessionQuestions(Quiz::sessionSettings($db, $sessionId), Quiz::fetchQuestions($db, (int) $session['quiz_id'], false));
 $currentQuestion = $questions[(int) $session['current_question_index']] ?? null;
 if ($currentQuestion !== null && in_array((string) $currentQuestion['type'], Quiz::UNSCORED_TYPES, true)) {
     Response::error('Ehhez a kérdéstípushoz nincs felfedhető helyes válasz.', 422);

@@ -115,8 +115,6 @@
 			}).join(' | ');
 		}
 		if (question.type === 'draw') return 'Rajz elküldve';
-		if (question.type === 'audio_response') return 'Hangfelvétel elküldve';
-		if (question.type === 'video_response') return 'Videófelvétel elküldve';
 		if (question.type === 'slide') return 'Dia megtekintve';
 		if (question.type === 'reorder' && Array.isArray(selected)) return (selected as string[]).join(' → ');
 		if (question.type === 'drag_and_drop' && Array.isArray(selected)) return (selected as string[]).join(' | ');
@@ -410,7 +408,7 @@
 		{#if manualQuestions.length > 0}
 			<div class="card mt-6 p-4 sm:p-5">
 				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Kézi pontozás</h2>
-				<p class="mt-1 text-xs text-slate-500">Nyitott, rajz-, hang- és videóválaszok értékelése. A pontszám 0 és a kérdés maximális pontszáma között lehet.</p>
+				<p class="mt-1 text-xs text-slate-500">Nyitott és rajzolós válaszok értékelése. A pontszám 0 és a kérdés maximális pontszáma között lehet.</p>
 				{#if gradeMsg}<p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{gradeMsg}</p>{/if}
 				<div class="mt-4 space-y-6">
 					{#each manualQuestions as q, qi}
@@ -429,13 +427,7 @@
 												{#if q.type === 'open_ended' || q.type === 'fill_in_the_blank'}
 													<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
 												{:else if media}
-													{#if q.type === 'draw'}
-														<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 max-w-full rounded-lg border border-slate-200 bg-white" />
-													{:else if q.type === 'audio_response'}
-														<audio controls src={media} class="mt-1 w-full"></audio>
-													{:else}
-														<video controls src={media} class="mt-1 max-h-52 w-full max-w-full rounded-lg"><track kind="captions" /></video>
-													{/if}
+													<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 max-w-full rounded-lg border border-slate-200 bg-white" />
 												{:else}
 													<p class="mt-1 text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
 												{/if}

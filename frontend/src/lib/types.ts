@@ -10,8 +10,6 @@ export type QuestionType =
 	| 'drag_and_drop'
 	| 'hotspot'
 	| 'draw'
-	| 'audio_response'
-	| 'video_response'
 	| 'slide'
 	| 'math_response'
 	| 'graphing'
@@ -84,7 +82,6 @@ export interface QuestionMetadata {
 	choices?: string[];
 	image_url?: string;
 	target_zone?: { x: number; y: number; radius: number };
-	max_seconds?: number;
 	width?: number;
 	height?: number;
 	lefts?: string[];
@@ -183,6 +180,7 @@ export interface Session {
 		game_style: GameStyle;
 		show_correct_after: boolean;
 		powerups: boolean;
+		shuffle_questions?: boolean;
 		own_class?: boolean;
 	};
 	expires_at: string | null;
@@ -459,8 +457,6 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 	drag_and_drop: 'Húzd és ejtsd',
 	hotspot: 'Képre kattintás',
 	draw: 'Rajzolós válasz',
-	audio_response: 'Hangválasz',
-	video_response: 'Videóválasz',
 	slide: 'Információs dia',
 	math_response: 'Matematikai válasz',
 	graphing: 'Grafikon rajzolása',
