@@ -24,6 +24,35 @@ function uuid_v4(): string
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
 }
 
+/** ISO vagy datetime-local bemenet -> UTC DATETIME (Y-m-d H:i:s), vagy null. */
+function utc_from_input(string $value): ?string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return null;
+    }
+    try {
+        $dt = new DateTimeImmutable($value, new DateTimeZone('UTC'));
+        return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+/** UTC DATETIME -> magyar időpont felirat (Europe/Budapest). */
+function hu_datetime_label(?string $utc): ?string
+{
+    if ($utc === null || trim($utc) === '') {
+        return null;
+    }
+    try {
+        $dt = new DateTimeImmutable(trim($utc), new DateTimeZone('UTC'));
+        return $dt->setTimezone(new DateTimeZone('Europe/Budapest'))->format('Y. m. d. H:i');
+    } catch (Throwable) {
+        return null;
+    }
+}
+
 /** Aktuális UTC idő DATETIME formátumban. */
 function now_utc(): string
 {

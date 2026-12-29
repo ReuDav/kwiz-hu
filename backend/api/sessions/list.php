@@ -8,10 +8,13 @@ $user = Auth::requireUser();
 $db = Database::pdo();
 
 $stmt = $db->prepare(
-    'SELECT s.*, q.title AS quiz_title,
-            (SELECT COUNT(*) FROM participants p WHERE p.session_id = s.id AND p.is_kicked = 0) AS participant_count
+    'SELECT s.*, q.title AS quiz_title, COALESCE(pc.participant_count, 0) AS participant_count
      FROM sessions s
      JOIN quizzes q ON q.id = s.quiz_id
+     LEFT JOIN (
+         SELECT session_id, COUNT(*) AS participant_count
+         FROM participants WHERE is_kicked = 0 GROUP BY session_id
+     ) pc ON pc.session_id = s.id
      WHERE s.host_id = ?
      ORDER BY s.created_at DESC'
 );

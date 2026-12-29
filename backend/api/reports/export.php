@@ -233,6 +233,9 @@ function xl_cell_summary(array $q, ?array $cell): string
         return '–';
     }
     $label = xl_result_label($q, $cell);
+    if (!empty($cell['first_try_failed'])) {
+        $label .= ' – nem elsőre';
+    }
     return $cell['is_correct'] === null ? $label : $label . ' (' . (int) $cell['points'] . ' pont)';
 }
 
@@ -258,11 +261,15 @@ if ($participantId > 0) {
     $rows[] = ['Pontosság (%)', (int) $player['accuracy']];
     $rows[] = ['Átlagos válaszidő (mp)', xl_sec($player['answered'] > 0 ? (int) $player['avg_time_ms'] : null)];
     $rows[] = [];
-    $rows[] = xl_header(['Sorszám', 'Kérdés', 'Típus', 'A játékos válasza', 'Helyes válasz', 'Eredmény', 'Pont', 'Idő (mp)']);
+    $rows[] = xl_header(['Sorszám', 'Kérdés', 'Típus', 'A játékos válasza', 'Helyes válasz', 'Eredmény', 'Elsőre sikerült', 'Kísérletek', 'Pont', 'Idő (mp)']);
 
     foreach ($questions as $i => $q) {
         $cell = $player['cells']['q' . $q['id']] ?? null;
         $result = xl_result_label($q, $cell);
+        $firstTry = '–';
+        if ($cell !== null && $cell['is_correct'] !== null) {
+            $firstTry = !empty($cell['first_try_failed']) ? 'Nem' : 'Igen';
+        }
         $rows[] = [
             $i + 1,
             (string) $q['question_text'],
@@ -270,6 +277,8 @@ if ($participantId > 0) {
             $cell === null ? '–' : xl_answer_text($q, $cell['selected']),
             xl_correct_text($q),
             $result,
+            $firstTry,
+            $cell === null ? '–' : (int) ($cell['attempt_count'] ?? 1),
             $cell === null ? '–' : (int) $cell['points'],
             xl_sec($cell === null ? null : (int) $cell['time_ms']),
         ];
@@ -279,7 +288,7 @@ if ($participantId > 0) {
     $file = Xlsx::build([
         [
             'name' => 'Játékos',
-            'columns' => [9, 52, 22, 40, 40, 16, 10, 12],
+            'columns' => [9, 52, 22, 40, 40, 16, 14, 10, 10, 12],
             'rows' => $rows,
             'freeze' => false,
         ],
@@ -335,7 +344,7 @@ if ($participantId > 0) {
     $timeColumns[] = 12;
 
     // Kérdések
-    $questionRows = [xl_header(['Sorszám', 'Kérdés', 'Típus', 'Helyes válasz', 'Válaszok', 'Helyes', 'Pontosság (%)'])];
+    $questionRows = [xl_header(['Sorszám', 'Kérdés', 'Típus', 'Helyes válasz', 'Válaszok', 'Helyes', 'Elsőre rossz', 'Pontosság (%)'])];
     foreach ($questions as $i => $q) {
         $questionRows[] = [
             $i + 1,
@@ -344,6 +353,7 @@ if ($participantId > 0) {
             xl_correct_text($q),
             (int) $q['answered'],
             (int) $q['correct'],
+            (int) ($q['first_try_failed'] ?? 0),
             $q['accuracy'] === null ? '–' : (int) $q['accuracy'],
         ];
     }
@@ -352,7 +362,7 @@ if ($participantId > 0) {
     $file = Xlsx::build([
         ['name' => 'Összesítő', 'columns' => $summaryColumns, 'rows' => $summaryRows],
         ['name' => 'Válaszidők', 'columns' => $timeColumns, 'rows' => $timeRows],
-        ['name' => 'Kérdések', 'columns' => [9, 60, 22, 44, 10, 10, 14], 'rows' => $questionRows],
+        ['name' => 'Kérdések', 'columns' => [9, 60, 22, 44, 10, 10, 14, 14], 'rows' => $questionRows],
     ]);
 }
 

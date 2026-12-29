@@ -61,4 +61,6 @@ try {
     throw $e;
 }
 
+Quiz::forgetQuizLists((int) $user['id']);
+
 Response::ok(['quiz' => Quiz::findQuiz($db, $newId)], 201);

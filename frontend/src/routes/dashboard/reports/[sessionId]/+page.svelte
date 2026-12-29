@@ -264,7 +264,7 @@
 		<div class="card mt-6 overflow-hidden">
 			<div class="border-b border-slate-100 px-5 py-4">
 				<h2 class="text-xl font-extrabold tracking-[-0.015em] text-slate-900">Részletes eredménytábla</h2>
-				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz. Mobilon játékos-kártyák.</p>
+				<p class="text-xs text-slate-500">Játékosok soronként, kérdések oszloponként. Zöld pipa = helyes, piros X = rossz, „–” = nincs válasz. A „Nem 1.” jelzés azt jelenti, hogy a kérdés nem sikerült elsőre. Mobilon játékos-kártyák.</p>
 			</div>
 			<div class="hidden overflow-x-auto sm:block">
 				<table class="w-full min-w-[640px] text-sm">
@@ -312,6 +312,9 @@
 											<span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-rose-100 text-rose-700"><X size={16} /></span>
 										{/if}
 										{#if cell !== null}
+											{#if cell.first_try_failed}
+												<span class="mt-0.5 block text-[9px] font-bold leading-tight text-amber-700" title="Nem sikerült elsőre">Nem 1.</span>
+											{/if}
 											<span class="mt-0.5 block text-[10px] font-semibold tabular-nums text-slate-500">{sec(cell.time_ms)}</span>
 										{/if}
 									</td>
@@ -357,6 +360,9 @@
 												{/if}
 												{#if cell !== null}
 													<span class="tabular-nums text-[10px] opacity-80">{sec(cell.time_ms)}</span>
+												{/if}
+												{#if cell?.first_try_failed}
+													<span class="text-[10px] font-bold text-amber-700" title="Nem sikerült elsőre">Nem 1.</span>
 												{/if}
 											</li>
 										{/each}
@@ -427,7 +433,7 @@
 												{#if q.type === 'open_ended' || q.type === 'fill_in_the_blank'}
 													<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
 												{:else if media}
-													<img src={media} alt="Rajzolt válasz" class="mt-1 max-h-52 max-w-full rounded-lg border border-slate-200 bg-white" />
+													<img src={media} alt="Rajzolt válasz" loading="lazy" decoding="async" class="mt-1 max-h-52 max-w-full rounded-lg border border-slate-200 bg-white" />
 												{:else}
 													<p class="mt-1 text-sm text-slate-600">{selectedText(q, cell.selected)}</p>
 												{/if}
@@ -474,9 +480,12 @@
 						<div>
 							<div class="flex items-center justify-between gap-3 text-sm">
 								<p class="min-w-0 flex-1 truncate text-slate-700"><b>K{i + 1}.</b> {q.question_text}</p>
-								<span class="shrink-0 font-semibold text-slate-600">
+								<span class="shrink-0 text-right font-semibold text-slate-600">
 									{q.accuracy === null ? '–' : `${q.accuracy}%`}
 									<span class="ml-1 text-xs font-normal text-slate-400">({q.correct}/{q.answered} helyes)</span>
+									{#if (q.first_try_failed ?? 0) > 0}
+										<span class="block text-xs font-semibold text-amber-700">{q.first_try_failed} nem elsőre</span>
+									{/if}
 								</span>
 							</div>
 							<div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">

@@ -769,13 +769,39 @@ final class Quiz
      */
     public static function fetchQuestions(PDO $db, int $quizId, bool $includeAnswers = true): array
     {
-        $stmt = $db->prepare('SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC');
-        $stmt->execute([$quizId]);
-        $questions = [];
-        foreach ($stmt->fetchAll() as $row) {
-            $questions[] = self::formatQuestion($row, $includeAnswers);
+        $cacheKey = 'quiz_questions:' . $quizId . ':' . ($includeAnswers ? '1' : '0');
+        return Cache::remember($cacheKey, 3600, static function () use ($db, $quizId, $includeAnswers): array {
+            $stmt = $db->prepare('SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC');
+            $stmt->execute([$quizId]);
+            $questions = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $questions[] = self::formatQuestion($row, $includeAnswers);
+            }
+            return $questions;
+        });
+    }
+
+    /** Kvíz kérdéseinek és metaadatának cache-ének törlése (kvíz módosítás/törlés után). */
+    public static function forget(int $quizId): void
+    {
+        Cache::delete('quiz_questions:' . $quizId . ':0');
+        Cache::delete('quiz_questions:' . $quizId . ':1');
+        Cache::delete('quiz_meta:' . $quizId);
+    }
+
+    /** Kvízlista cache-ének törlése (kérdésbank/listák módosítás után). */
+    public static function forgetQuizLists(?int $userId = null): void
+    {
+        Cache::delete('quiz_list:public');
+        if ($userId !== null) {
+            Cache::delete('quiz_list:mine:' . $userId);
         }
-        return $questions;
+    }
+
+    /** Munkamenet statikus beállításainak cache-ének törlése (módosítás után). */
+    public static function forgetSessionSettings(int $sessionId): void
+    {
+        Cache::delete('session_settings:' . $sessionId);
     }
 
     /**
@@ -783,12 +809,18 @@ final class Quiz
      */
     public static function findQuiz(PDO $db, int $quizId, bool $includeAnswers = true): ?array
     {
-        $stmt = $db->prepare('SELECT q.*, u.name AS creator_name FROM quizzes q JOIN users u ON u.id = q.creator_id WHERE q.id = ? LIMIT 1');
-        $stmt->execute([$quizId]);
-        $row = $stmt->fetch();
-        if (!is_array($row)) {
-            return null;
+        $meta = Cache::get('quiz_meta:' . $quizId);
+        if (!is_array($meta)) {
+            $stmt = $db->prepare('SELECT q.*, u.name AS creator_name FROM quizzes q JOIN users u ON u.id = q.creator_id WHERE q.id = ? LIMIT 1');
+            $stmt->execute([$quizId]);
+            $found = $stmt->fetch();
+            if (!is_array($found)) {
+                return null;
+            }
+            $meta = $found;
+            Cache::set('quiz_meta:' . $quizId, $meta, 3600);
         }
+        $row = $meta;
 
         return [
             'id' => (int) $row['id'],
@@ -822,11 +854,13 @@ final class Quiz
      */
     public static function sessionSettings(PDO $db, int $sessionId): array
     {
-        $stmt = $db->prepare('SELECT settings_json FROM sessions WHERE id = ? LIMIT 1');
-        $stmt->execute([$sessionId]);
-        $raw = $stmt->fetchColumn();
-        $settings = json_decode((string) ($raw !== false ? $raw : '{}'), true);
-        return is_array($settings) ? $settings : [];
+        return Cache::remember('session_settings:' . $sessionId, 300, static function () use ($db, $sessionId): array {
+            $stmt = $db->prepare('SELECT settings_json FROM sessions WHERE id = ? LIMIT 1');
+            $stmt->execute([$sessionId]);
+            $raw = $stmt->fetchColumn();
+            $settings = json_decode((string) ($raw !== false ? $raw : '{}'), true);
+            return is_array($settings) ? $settings : [];
+        });
     }
 
     /**
@@ -851,6 +885,7 @@ final class Quiz
             'status' => (string) $row['status'],
             'current_question_index' => (int) $row['current_question_index'],
             'question_started_at' => iso_utc($row['question_started_at'] !== null ? (string) $row['question_started_at'] : null),
+            'opens_at' => isset($row['opens_at']) && $row['opens_at'] !== null ? iso_utc((string) $row['opens_at']) : null,
             'paused_at' => iso_utc($row['paused_at'] !== null ? (string) ($row['paused_at'] ?? '') : null),
             'revealed_at' => iso_utc($row['revealed_at'] !== null ? (string) ($row['revealed_at'] ?? '') : null),
             'settings' => [
@@ -858,6 +893,7 @@ final class Quiz
                 'show_correct_after' => (bool) ($settings['show_correct_after'] ?? true),
                 'powerups' => (bool) ($settings['powerups'] ?? true),
                 'shuffle_questions' => (bool) ($settings['shuffle_questions'] ?? false),
+                'retry_count' => max(0, (int) ($settings['retry_count'] ?? 0)),
                 'own_class' => (bool) ($settings['own_class'] ?? false),
             ],
             'expires_at' => iso_utc($row['expires_at'] !== null ? (string) $row['expires_at'] : null),

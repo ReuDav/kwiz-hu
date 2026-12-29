@@ -55,6 +55,16 @@ if ($session['status'] === 'finished') {
     Response::error('Ez a játék már véget ért.', 403);
 }
 
+// Kiadott munkamenet csak a nyitási időponttól tölthető ki.
+$opensRaw = $session['opens_at'] ?? null;
+if ($opensRaw !== null && trim((string) $opensRaw) !== '') {
+    $opensTs = strtotime(trim((string) $opensRaw) . ' UTC');
+    if ($opensTs !== false && $opensTs > time()) {
+        $label = hu_datetime_label((string) $opensRaw) ?? '';
+        Response::error('A kvíz csak ' . $label . '-tól tölthető ki.', 422);
+    }
+}
+
 // Saját osztály részére szóló munkamenet: osztály és tagozat kiválasztása kötelező.
 $sessionSettings = json_decode((string) ($session['settings_json'] ?? '{}'), true);
 $sessionSettings = is_array($sessionSettings) ? $sessionSettings : [];

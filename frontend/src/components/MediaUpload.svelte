@@ -80,7 +80,7 @@
 					<track kind="captions" />
 				</video>
 			{:else}
-				<QuestionImage src={value} alt="Feltöltött kép" style={fit} size="sm" class="w-full" />
+				<QuestionImage src={value} alt="Feltöltött kép" style={fit} size="sm" loading="lazy" class="w-full" />
 			{/if}
 			<div class="mt-2 flex flex-wrap items-center gap-2">
 				<button type="button" class="btn-secondary !px-3 !py-1.5 !text-xs" onclick={pickFile} disabled={uploading}>

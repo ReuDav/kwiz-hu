@@ -6,12 +6,16 @@
 		alt = 'Kérdés képe',
 		style = 'contain',
 		size = 'md',
+		loading = 'eager',
+		priority = false,
 		class: className = ''
 	}: {
 		src: string;
 		alt?: string;
 		style?: unknown;
 		size?: 'sm' | 'md' | 'lg';
+		loading?: 'lazy' | 'eager';
+		priority?: boolean;
 		class?: string;
 	} = $props();
 
@@ -20,10 +24,10 @@
 
 {#if fit === 'contain'}
 	<span class="qmedia qmedia-contain qmedia-{size} {className}">
-		<img {src} {alt} decoding="async" />
+		<img {src} {alt} {loading} decoding="async" fetchpriority={priority ? 'high' : undefined} />
 	</span>
 {:else}
 	<span class="qmedia qmedia-frame qmedia-{fit} qmedia-{size} {className}">
-		<img {src} {alt} decoding="async" />
+		<img {src} {alt} {loading} decoding="async" fetchpriority={priority ? 'high' : undefined} />
 	</span>
 {/if}

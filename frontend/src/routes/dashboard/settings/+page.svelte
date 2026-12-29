@@ -259,7 +259,7 @@
 
 						<div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
 							{#if qrDataUrl}
-								<img src={qrDataUrl} alt="2FA QR-kód" class="h-44 w-44 shrink-0 rounded-xl border border-slate-200 bg-white p-2 sm:h-56 sm:w-56" />
+								<img src={qrDataUrl} alt="2FA QR-kód" decoding="async" class="h-44 w-44 shrink-0 rounded-xl border border-slate-200 bg-white p-2 sm:h-56 sm:w-56" />
 							{/if}
 							<div class="w-full min-w-0 space-y-3 sm:flex-1">
 								<div>

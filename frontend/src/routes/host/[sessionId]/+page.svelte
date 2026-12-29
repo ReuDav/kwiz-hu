@@ -9,6 +9,7 @@
 	import SendHomeworkModal from '$components/SendHomeworkModal.svelte';
 	import RichText from '$components/RichText.svelte';
 	import QuestionImage from '$components/QuestionImage.svelte';
+	import { preloadImage, questionPrimaryImage } from '$lib/media';
 	import { isOptionType, isRevealableType } from '$lib/questions';
 	import Leaderboard from '$components/Leaderboard.svelte';
 	import StartCountdown from '$components/StartCountdown.svelte';
@@ -242,6 +243,12 @@
 			const data = await api<HostState>(`/sessions/show.php?id=${sessionId}`, { auth: true });
 			apiLost = false;
 			hs = data;
+			// A következő kérdés képének előtöltése, hogy kérdésváltáskor azonnal látszódjon.
+			if (data.session.status === 'active') {
+				const nextIndex = (data.session.current_question_index ?? 0) + 1;
+				const nextQuestion = data.quiz.questions[nextIndex];
+				if (nextQuestion) preloadImage(questionPrimaryImage(nextQuestion));
+			}
 			syncViolations(data.violations ?? []);
 			// Indításkori 3-2-1 visszaszámlálás: a játék kezdete a jövőben van.
 			if (data.session.status === 'active' && data.session.current_question_index === 0 && !countdownStarted && data.session.question_started_at) {
@@ -699,7 +706,7 @@
 
 							<div class="mt-6 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
 								{#if qrDataUrl}
-									<img src={qrDataUrl} alt="QR kód a csatlakozási linkkel" class="h-40 w-40 rounded-xl border border-slate-200" />
+									<img src={qrDataUrl} alt="QR kód a csatlakozási linkkel" decoding="async" class="h-40 w-40 rounded-xl border border-slate-200" />
 								{/if}
 								<div class="w-full max-w-xs text-left">
 									<p class="label">Csatlakozási link</p>
@@ -820,7 +827,14 @@
 								<h2 class="text-base font-bold">Megosztható link a résztvevőknek</h2>
 								<p class="mt-1 text-xs text-slate-400">
 									A linket megnyitva a játékosok név és avatar megadása után kitölthetik a kvízt.
-									{#if hs.session.expires_at} Határidő: {new Date(hs.session.expires_at).toLocaleString('hu-HU')}.{/if}
+									{#if hs.session.opens_at}
+										Kitölthető: {new Date(hs.session.opens_at).toLocaleString('hu-HU')}{#if hs.session.expires_at} – {new Date(hs.session.expires_at).toLocaleString('hu-HU')}{/if}.
+									{:else if hs.session.expires_at}
+										Határidő: {new Date(hs.session.expires_at).toLocaleString('hu-HU')}.
+									{/if}
+									{#if (hs.session.settings?.retry_count ?? 0) > 0}
+										Újrapróbálkozás: {hs.session.settings.retry_count}.
+									{/if}
 								</p>
 								<div class="mt-3 flex flex-wrap items-center gap-2">
 									<input class="input w-full min-w-0 !text-xs sm:w-auto sm:max-w-md sm:flex-1" readonly value={joinUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Megosztható link" />
@@ -833,7 +847,7 @@
 								</div>
 							</div>
 							{#if qrDataUrl}
-								<img src={qrDataUrl} alt="QR kód a megosztható linkkel" class="h-28 w-28 rounded-xl bg-white p-1.5" />
+								<img src={qrDataUrl} alt="QR kód a megosztható linkkel" decoding="async" class="h-28 w-28 rounded-xl bg-white p-1.5" />
 							{/if}
 						</div>
 					</div>
@@ -866,7 +880,7 @@
 									{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(currentQuestion.media_url) || currentQuestion.media_url.includes('/video/')}
 										<video controls src={currentQuestion.media_url} class="mt-4 max-h-72 w-full rounded-xl bg-black"><track kind="captions" /></video>
 									{:else}
-										<QuestionImage src={currentQuestion.media_url} alt="Kérdés képe" style={currentQuestion.metadata?.media_style} size="md" class="mt-4" />
+										<QuestionImage src={currentQuestion.media_url} alt="Kérdés képe" style={currentQuestion.metadata?.media_style} size="md" priority class="mt-4" />
 									{/if}
 								{/if}
 
@@ -923,7 +937,7 @@
 									</div>
 								{:else if currentQuestion.type === 'hotspot'}
 									<div class="relative mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Hotspot kép" class="block w-full" />
+										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Hotspot kép" class="block w-full" decoding="async" fetchpriority="high" />
 										{#if currentQuestion.metadata?.target_zone}
 											{@const z = currentQuestion.metadata.target_zone}
 											<span
@@ -974,7 +988,7 @@
 									</div>
 								{:else if currentQuestion.type === 'labeling'}
 									<div class="relative mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Feliratozandó kép" class="block w-full" />
+										<img src={String(currentQuestion.metadata?.image_url ?? currentQuestion.media_url ?? '')} alt="Feliratozandó kép" class="block w-full" decoding="async" fetchpriority="high" />
 										{#each (Array.isArray(currentQuestion.metadata?.labels) ? currentQuestion.metadata.labels : []) as label, li}
 											<span class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-600 bg-emerald-500 px-2 py-1 text-xs font-bold text-white shadow" style="left: {label.x}%; top: {label.y}%;">{li + 1}. <RichText text={String(label.text ?? '')} /></span>
 										{/each}

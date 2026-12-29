@@ -42,9 +42,11 @@ final class Game
             'SELECT p.*, s.quiz_id, s.status, s.mode, s.pace_type,
                     s.current_question_index AS session_index, s.question_started_at AS session_started_at,
                     s.paused_at AS session_paused_at, s.revealed_at AS session_revealed_at,
-                    s.settings_json, s.expires_at, s.join_code, s.host_id
+                    s.settings_json, s.opens_at, s.expires_at, s.join_code, s.host_id,
+                    q.title AS quiz_title
              FROM participants p
              JOIN sessions s ON s.id = p.session_id
+             JOIN quizzes q ON q.id = s.quiz_id
              WHERE p.participant_token = ?
              LIMIT 1'
         );
@@ -180,6 +182,108 @@ final class Game
     }
 
     /**
+     * Ranglista, játékoslista és saját helyezés egy lekérdezéssel.
+     *
+     * @return array{players: list<array<string, mixed>>, leaderboard: list<array<string, mixed>>, rank: int, total: int}
+     */
+    public static function board(PDO $db, int $sessionId, ?int $selfParticipantId = null, int $limit = 10): array
+    {
+        $players = self::players($db, $sessionId, $selfParticipantId);
+        $leaderboard = [];
+        $rank = count($players);
+        $max = max(1, $limit);
+        foreach ($players as $i => $player) {
+            if ($i < $max) {
+                $leaderboard[] = [
+                    'participant_id' => (int) $player['id'],
+                    'rank' => (int) $player['rank'],
+                    'nickname' => (string) $player['nickname'],
+                    'avatar' => (string) $player['avatar'],
+                    'score' => (int) $player['score'],
+                    'is_me' => (bool) $player['is_me'],
+                ];
+            }
+            if ($selfParticipantId !== null && (int) $player['id'] === $selfParticipantId) {
+                $rank = (int) $player['rank'];
+            }
+        }
+        return [
+            'players' => $players,
+            'leaderboard' => $leaderboard,
+            'rank' => $rank,
+            'total' => count($players),
+        ];
+    }
+
+    /**
+     * SSE ujjlenyomat egy munkamenethez, kevés lekérdezéssel.
+     * A base a munkamenet, a résztvevők összesítői, a válaszok, a beszélgetőtábla
+     * és a szabályszegések ujjlenyomata. A parts a résztvevőnkénti ujjlenyomat.
+     *
+     * @return array{base: string, parts: array<int, string>}
+     */
+    public static function sseSnapshot(PDO $db, int $sessionId): array
+    {
+        $stmt = $db->prepare(
+            'SELECT s.status, s.current_question_index, s.question_started_at, s.paused_at, s.revealed_at, s.expires_at,
+                    (SELECT COUNT(*) FROM responses r WHERE r.session_id = s.id),
+                    (SELECT COALESCE(SUM(r.points_earned), 0) FROM responses r WHERE r.session_id = s.id),
+                    (SELECT COUNT(*) FROM discussion_posts dp WHERE dp.session_id = s.id),
+                    (SELECT COALESCE(SUM(dp.id), 0) FROM discussion_posts dp WHERE dp.session_id = s.id),
+                    (SELECT COUNT(*) FROM discussion_comments dc JOIN discussion_posts dp ON dp.id = dc.post_id WHERE dp.session_id = s.id),
+                    (SELECT COALESCE(SUM(dc.id), 0) FROM discussion_comments dc JOIN discussion_posts dp ON dp.id = dc.post_id WHERE dp.session_id = s.id),
+                    (SELECT COUNT(*) FROM discussion_likes dl JOIN discussion_posts dp ON dp.id = dl.post_id WHERE dp.session_id = s.id)
+             FROM sessions s WHERE s.id = ? LIMIT 1'
+        );
+        $stmt->execute([$sessionId]);
+        $sessionMetrics = $stmt->fetch(PDO::FETCH_NUM) ?: [];
+
+        $pStmt = $db->prepare(
+            'SELECT id, score, streak, current_question_index, question_started_at,
+                    powerups_json, powerup_use_json, is_kicked
+             FROM participants WHERE session_id = ? ORDER BY id ASC'
+        );
+        $pStmt->execute([$sessionId]);
+        $count = 0;
+        $scoreSum = 0;
+        $streakSum = 0;
+        $indexSum = 0;
+        $kickedSum = 0;
+        $maxId = 0;
+        $parts = [];
+        foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $count++;
+            $scoreSum += (int) $row['score'];
+            $streakSum += (int) $row['streak'];
+            $indexSum += (int) $row['current_question_index'];
+            $kickedSum += (int) $row['is_kicked'];
+            $maxId = max($maxId, (int) $row['id']);
+            $parts[(int) $row['id']] = sha1(implode('|', [
+                (string) $row['score'],
+                (string) $row['streak'],
+                (string) $row['current_question_index'],
+                (string) ($row['question_started_at'] ?? ''),
+                (string) ($row['powerups_json'] ?? ''),
+                (string) ($row['powerup_use_json'] ?? ''),
+                (string) $row['is_kicked'],
+            ]));
+        }
+        $participantsAgg = [$count, $scoreSum, $streakSum, $indexSum, $kickedSum, $maxId];
+
+        $violations = [];
+        try {
+            $vStmt = $db->prepare('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(participant_id), 0) FROM participant_violations WHERE session_id = ?');
+            $vStmt->execute([$sessionId]);
+            $violations = $vStmt->fetch(PDO::FETCH_NUM) ?: [];
+        } catch (Throwable $e) {
+            $violations = [];
+        }
+
+        $base = sha1(implode('|', array_map('strval', array_merge($sessionMetrics, $participantsAgg, $violations))));
+        return ['base' => $base, 'parts' => $parts];
+    }
+
+    /**
      * Egy strike vagy super strike találat kiszámítása a pajzs szabályai szerint.
      * A hívó tranzakcióban, zárolt sorokkal hívja.
      *
@@ -217,6 +321,40 @@ final class Game
             'attacker_score' => $attackerScore,
             'target_score' => $newTarget,
         ];
+    }
+
+    /**
+     * Igaz, ha a munkamenet már kitölthető (nincs nyitási időpont, vagy elmúlt).
+     */
+    public static function isSessionOpen(array $participant): bool
+    {
+        $opens = $participant['opens_at'] ?? null;
+        if ($opens === null || trim((string) $opens) === '') {
+            return true;
+        }
+        $ts = strtotime(trim((string) $opens) . ' UTC');
+        return $ts === false || $ts <= time();
+    }
+
+    /**
+     * Újrapróbálkozásra kijelölhető kérdés: 5 rossz első válasz után 1,
+     * a legrégebben elhibázott, még nem újrapróbált kérdés.
+     */
+    public static function retryQuestionFor(PDO $db, int $sessionId, int $participantId, int $maxRetries, int $retriesUsed): ?int
+    {
+        if ($retriesUsed >= $maxRetries) {
+            return null;
+        }
+        $stmt = $db->prepare('SELECT COUNT(*) FROM responses WHERE session_id = ? AND participant_id = ? AND first_try_correct = 0');
+        $stmt->execute([$sessionId, $participantId]);
+        $wrong = (int) $stmt->fetchColumn();
+        if ($wrong < ($retriesUsed + 1) * 5) {
+            return null;
+        }
+        $stmt = $db->prepare('SELECT question_id FROM responses WHERE session_id = ? AND participant_id = ? AND first_try_correct = 0 AND attempt_count = 1 ORDER BY created_at ASC, id ASC LIMIT 1');
+        $stmt->execute([$sessionId, $participantId]);
+        $qid = $stmt->fetchColumn();
+        return $qid === false ? null : (int) $qid;
     }
 
     /**
@@ -1456,14 +1594,21 @@ final class Game
         ];
         $stmt = $db->prepare(
             'SELECT dp.id, dp.body, dp.participant_id, dp.created_at, p.nickname, p.avatar,
-                    (SELECT COUNT(*) FROM discussion_likes dl WHERE dl.post_id = dp.id) AS likes,
-                    (SELECT COUNT(*) FROM discussion_likes dl2 WHERE dl2.post_id = dp.id AND dl2.participant_id = ?) AS liked_by_me
+                    COALESCE(dl.likes, 0) AS likes,
+                    COALESCE(dl.liked_by_me, 0) AS liked_by_me
              FROM discussion_posts dp
              JOIN participants p ON p.id = dp.participant_id
+             LEFT JOIN (
+                 SELECT l.post_id, COUNT(*) AS likes, SUM(l.participant_id = ?) AS liked_by_me
+                 FROM discussion_likes l
+                 JOIN discussion_posts p2 ON p2.id = l.post_id
+                 WHERE p2.session_id = ? AND p2.question_id = ?
+                 GROUP BY l.post_id
+             ) dl ON dl.post_id = dp.id
              WHERE dp.session_id = ? AND dp.question_id = ?
              ORDER BY dp.created_at ASC, dp.id ASC'
         );
-        $stmt->execute([$participantId, $sessionId, $questionId]);
+        $stmt->execute([$participantId, $sessionId, $questionId, $sessionId, $questionId]);
         $posts = [];
         $myCount = 0;
         foreach ($stmt->fetchAll() as $row) {

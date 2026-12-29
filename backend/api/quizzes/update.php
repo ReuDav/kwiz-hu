@@ -63,30 +63,40 @@ try {
 
     if ($normalized !== null) {
         $existingIds = array_map('intval', array_column($existing['questions'], 'id'));
+        $existingSet = array_flip($existingIds);
         $keepIds = [];
 
-        $update = $db->prepare('UPDATE questions SET order_index = ?, question_type = ?, question_text = ?, media_url = ?, options_json = ?, correct_answers_json = ?, time_limit = ?, points = ?, explanation = ?, metadata_json = ? WHERE id = ? AND quiz_id = ?');
-        $insert = $db->prepare('INSERT INTO questions (quiz_id, order_index, question_type, question_text, media_url, options_json, correct_answers_json, time_limit, points, explanation, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-
-        foreach ($normalized as $index => $q) {
-            $params = [
-                $q['type'],
-                $q['question_text'],
-                $q['media_url'],
-                json_encode($q['options'], JSON_UNESCAPED_UNICODE),
-                json_encode($q['correct_answers'], JSON_UNESCAPED_UNICODE),
-                $q['time_limit'],
-                $q['points'],
-                $q['explanation'],
-                json_encode($q['metadata'], JSON_UNESCAPED_UNICODE),
-            ];
-            if ($q['id'] !== null && in_array($q['id'], $existingIds, true)) {
-                $update->execute(array_merge([$index], $params, [$q['id'], $id]));
-                $keepIds[] = $q['id'];
-            } else {
-                $insert->execute(array_merge([$id, $index], $params));
-                $keepIds[] = (int) $db->lastInsertId();
+        // Meglévő kérdés frissítése és új kérdés beszúrása egyetlen, több soros
+        // INSERT ... ON DUPLICATE KEY UPDATE lekérdezéssel (100 kérdésenként).
+        foreach (array_chunk($normalized, 100, true) as $chunk) {
+            $rows = [];
+            $params = [];
+            foreach ($chunk as $index => $q) {
+                $isExisting = $q['id'] !== null && isset($existingSet[$q['id']]);
+                $rows[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+                array_push(
+                    $params,
+                    $isExisting ? $q['id'] : null,
+                    $id,
+                    $index,
+                    $q['type'],
+                    $q['question_text'],
+                    $q['media_url'],
+                    json_encode($q['options'], JSON_UNESCAPED_UNICODE),
+                    json_encode($q['correct_answers'], JSON_UNESCAPED_UNICODE),
+                    $q['time_limit'],
+                    $q['points'],
+                    $q['explanation'],
+                    json_encode($q['metadata'], JSON_UNESCAPED_UNICODE)
+                );
+                if ($isExisting) {
+                    $keepIds[] = (int) $q['id'];
+                }
             }
+            $sql = 'INSERT INTO questions (id, quiz_id, order_index, question_type, question_text, media_url, options_json, correct_answers_json, time_limit, points, explanation, metadata_json) VALUES '
+                . implode(',', $rows)
+                . ' ON DUPLICATE KEY UPDATE order_index = VALUES(order_index), question_type = VALUES(question_type), question_text = VALUES(question_text), media_url = VALUES(media_url), options_json = VALUES(options_json), correct_answers_json = VALUES(correct_answers_json), time_limit = VALUES(time_limit), points = VALUES(points), explanation = VALUES(explanation), metadata_json = VALUES(metadata_json)';
+            $db->prepare($sql)->execute($params);
         }
 
         $toDelete = array_values(array_diff($existingIds, $keepIds));
@@ -101,5 +111,7 @@ try {
     $db->rollBack();
     throw $e;
 }
+Quiz::forget($id);
+Quiz::forgetQuizLists((int) $user['id']);
 
 Response::ok(['quiz' => Quiz::findQuiz($db, $id)]);

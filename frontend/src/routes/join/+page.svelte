@@ -25,7 +25,16 @@
 	let loading = $state(false);
 	let error = $state('');
 
-	type SessionInfo = { join_code: string; quiz_title: string; mode: string; status: string; own_class: boolean };
+	type SessionInfo = {
+		join_code: string;
+		quiz_title: string;
+		mode: string;
+		status: string;
+		own_class: boolean;
+		opens_at?: string | null;
+		expires_at?: string | null;
+		retry_count?: number;
+	};
 	let sessionInfo = $state<SessionInfo | null>(null);
 	let infoLoading = $state(false);
 	let lastInfoCode = '';
@@ -33,6 +42,9 @@
 	let classTrack = $state('');
 
 	const avatar = $derived(encodeAvatar(avatarCfg));
+	const canJoinNow = $derived(
+		!sessionInfo?.opens_at || new Date(sessionInfo.opens_at).getTime() <= Date.now()
+	);
 
 	// Ha a kód 5 jegyű, lekérjük a munkamenet adatait (kell-e osztályt választani).
 	$effect(() => {
@@ -87,6 +99,10 @@
 		}
 		if (nickname.trim().length < 2) {
 			error = 'A becenév legalább 2 karakter legyen.';
+			return;
+		}
+		if (sessionInfo && !canJoinNow) {
+			error = `A kvíz csak ${new Date(sessionInfo.opens_at!).toLocaleString('hu-HU')}-tól tölthető ki.`;
 			return;
 		}
 		if (sessionInfo?.own_class) {
@@ -153,6 +169,11 @@
 				<div>
 					<span class="label">Belépőkód</span>
 					<CodeInput bind:value={joinCode} label="Belépőkód" />
+					{#if sessionInfo && !canJoinNow}
+						<p class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="status">
+							A kvíz csak {new Date(sessionInfo.opens_at!).toLocaleString('hu-HU')}-tól tölthető ki.
+						</p>
+					{/if}
 				</div>
 
 				<div>

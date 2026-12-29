@@ -71,54 +71,6 @@ if ($role === 'player') {
     Response::error('Ismeretlen szerepkör (role=player vagy role=host).', 403);
 }
 
-/** Munkamenet-szintű ujjlenyomat: bármely változás (csatlakozás, válasz, pont, kérdés) módosítja. */
-function sse_session_base(PDO $db, int $sessionId): string
-{
-    $stmt = $db->prepare('SELECT status, current_question_index, question_started_at, paused_at, revealed_at, expires_at FROM sessions WHERE id = ?');
-    $stmt->execute([$sessionId]);
-    $session = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(score),0), COALESCE(SUM(streak),0), COALESCE(SUM(current_question_index),0), COALESCE(SUM(is_kicked),0), COALESCE(MAX(id),0) FROM participants WHERE session_id = ?');
-    $stmt->execute([$sessionId]);
-    $participants = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(points_earned),0) FROM responses WHERE session_id = ?');
-    $stmt->execute([$sessionId]);
-    $responses = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(id),0) FROM discussion_posts WHERE session_id = ?');
-    $stmt->execute([$sessionId]);
-    $posts = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $stmt = $db->prepare('SELECT COUNT(*), COALESCE(SUM(dc.id),0) FROM discussion_comments dc JOIN discussion_posts dp ON dp.id = dc.post_id WHERE dp.session_id = ?');
-    $stmt->execute([$sessionId]);
-    $comments = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $stmt = $db->prepare('SELECT COUNT(*) FROM discussion_likes dl JOIN discussion_posts dp ON dp.id = dl.post_id WHERE dp.session_id = ?');
-    $stmt->execute([$sessionId]);
-    $likes = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-
-    $violations = [];
-    try {
-        $stmt = $db->prepare('SELECT COUNT(*), COALESCE(MAX(id),0), COALESCE(SUM(participant_id),0) FROM participant_violations WHERE session_id = ?');
-        $stmt->execute([$sessionId]);
-        $violations = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-    } catch (Throwable $e) {
-        $violations = [];
-    }
-
-    return sha1(implode('|', array_map('strval', array_merge($session, $participants, $responses, $posts, $comments, $likes, $violations))));
-}
-
-/** Játékos saját állapotának ujjlenyomata (power-up használat, saját időzítő, sorozat stb.). */
-function sse_participant_part(PDO $db, int $participantId): string
-{
-    $stmt = $db->prepare('SELECT score, streak, current_question_index, question_started_at, powerups_json, powerup_use_json, is_kicked FROM participants WHERE id = ?');
-    $stmt->execute([$participantId]);
-    $row = $stmt->fetch(PDO::FETCH_NUM) ?: [];
-    return sha1(implode('|', array_map('strval', $row)));
-}
-
 // Streamelt válasz: kikapcsoljuk a puffereket és a tömörítést.
 @ini_set('zlib.output_compression', '0');
 @ini_set('output_buffering', 'off');
@@ -173,9 +125,10 @@ while (microtime(true) < $deadline) {
         break;
     }
     try {
-        $fp = sse_session_base($db, $sessionId);
+        $snapshot = Game::sseSnapshot($db, $sessionId);
+        $fp = $snapshot['base'];
         if ($participantId !== null) {
-            $fp .= '|' . sse_participant_part($db, $participantId);
+            $fp .= '|' . ($snapshot['parts'][$participantId] ?? '');
         }
         if ($fingerprint === '') {
             // Új kapcsolat: a kliens éppen most töltötte le az állapotot, nem kell jelzés.

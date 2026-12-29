@@ -9,33 +9,46 @@ if ($method === 'GET') {
     $scope = (string) Request::query('scope', 'mine');
     $select = 'SELECT q.id, q.creator_id, q.title, q.description, q.category, q.is_public,
                       q.created_at, q.updated_at, u.name AS creator_name,
-                      (SELECT COUNT(*) FROM questions qs WHERE qs.quiz_id = q.id) AS question_count
-               FROM quizzes q JOIN users u ON u.id = q.creator_id';
+                      COALESCE(qc.question_count, 0) AS question_count
+               FROM quizzes q
+               JOIN users u ON u.id = q.creator_id
+               LEFT JOIN (SELECT quiz_id, COUNT(*) AS question_count FROM questions GROUP BY quiz_id) qc ON qc.quiz_id = q.id';
 
+    $user = null;
     if ($scope === 'public') {
-        $stmt = $db->prepare($select . ' WHERE q.is_public = 1 ORDER BY q.updated_at DESC');
-        $stmt->execute();
+        $cacheKey = 'quiz_list:public';
     } else {
         $user = Auth::requireUser();
-        $stmt = $db->prepare($select . ' WHERE q.creator_id = ? ORDER BY q.updated_at DESC');
-        $stmt->execute([$user['id']]);
+        $cacheKey = 'quiz_list:mine:' . (int) $user['id'];
     }
 
-    $quizzes = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $quizzes[] = [
-            'id' => (int) $row['id'],
-            'creator_id' => (int) $row['creator_id'],
-            'creator_name' => (string) $row['creator_name'],
-            'title' => (string) $row['title'],
-            'description' => $row['description'] !== null ? (string) $row['description'] : null,
-            'category' => $row['category'] !== null ? (string) $row['category'] : null,
-            'is_public' => (bool) $row['is_public'],
-            'question_count' => (int) $row['question_count'],
-            'created_at' => iso_utc((string) $row['created_at']),
-            'updated_at' => iso_utc((string) $row['updated_at']),
-        ];
-    }
+    // Rövid élettartamú lista-cache; bármely kvízírás azonnal törli.
+    $quizzes = Cache::remember($cacheKey, 30, static function () use ($db, $scope, $select, $user): array {
+        if ($scope === 'public') {
+            $stmt = $db->prepare($select . ' WHERE q.is_public = 1 ORDER BY q.updated_at DESC');
+            $stmt->execute();
+        } else {
+            $stmt = $db->prepare($select . ' WHERE q.creator_id = ? ORDER BY q.updated_at DESC');
+            $stmt->execute([$user['id']]);
+        }
+
+        $quizzes = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $quizzes[] = [
+                'id' => (int) $row['id'],
+                'creator_id' => (int) $row['creator_id'],
+                'creator_name' => (string) $row['creator_name'],
+                'title' => (string) $row['title'],
+                'description' => $row['description'] !== null ? (string) $row['description'] : null,
+                'category' => $row['category'] !== null ? (string) $row['category'] : null,
+                'is_public' => (bool) $row['is_public'],
+                'question_count' => (int) $row['question_count'],
+                'created_at' => iso_utc((string) $row['created_at']),
+                'updated_at' => iso_utc((string) $row['updated_at']),
+            ];
+        }
+        return $quizzes;
+    });
     Response::ok(['quizzes' => $quizzes]);
 }
 
@@ -77,27 +90,35 @@ if ($method === 'POST') {
         $stmt->execute([$user['id'], $title, $description !== '' ? $description : null, $category !== '' ? $category : null, $isPublic, $now, $now]);
         $quizId = (int) $db->lastInsertId();
 
-        $ins = $db->prepare('INSERT INTO questions (quiz_id, order_index, question_type, question_text, media_url, options_json, correct_answers_json, time_limit, points, explanation, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        foreach ($questions as $index => $q) {
-            $ins->execute([
-                $quizId,
-                $index,
-                $q['type'],
-                $q['question_text'],
-                $q['media_url'],
-                json_encode($q['options'], JSON_UNESCAPED_UNICODE),
-                json_encode($q['correct_answers'], JSON_UNESCAPED_UNICODE),
-                $q['time_limit'],
-                $q['points'],
-                $q['explanation'],
-                json_encode($q['metadata'], JSON_UNESCAPED_UNICODE),
-            ]);
+        foreach (array_chunk($questions, 100, true) as $chunk) {
+            $rows = [];
+            $params = [];
+            foreach ($chunk as $index => $q) {
+                $rows[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+                array_push(
+                    $params,
+                    $quizId,
+                    $index,
+                    $q['type'],
+                    $q['question_text'],
+                    $q['media_url'],
+                    json_encode($q['options'], JSON_UNESCAPED_UNICODE),
+                    json_encode($q['correct_answers'], JSON_UNESCAPED_UNICODE),
+                    $q['time_limit'],
+                    $q['points'],
+                    $q['explanation'],
+                    json_encode($q['metadata'], JSON_UNESCAPED_UNICODE)
+                );
+            }
+            $db->prepare('INSERT INTO questions (quiz_id, order_index, question_type, question_text, media_url, options_json, correct_answers_json, time_limit, points, explanation, metadata_json) VALUES ' . implode(',', $rows))
+                ->execute($params);
         }
         $db->commit();
     } catch (Throwable $e) {
         $db->rollBack();
         throw $e;
     }
+    Quiz::forgetQuizLists((int) $user['id']);
 
     Response::ok(['quiz' => Quiz::findQuiz($db, $quizId)], 201);
 }

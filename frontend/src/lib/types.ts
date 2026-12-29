@@ -181,8 +181,10 @@ export interface Session {
 		show_correct_after: boolean;
 		powerups: boolean;
 		shuffle_questions?: boolean;
+		retry_count?: number;
 		own_class?: boolean;
 	};
+	opens_at?: string | null;
 	expires_at: string | null;
 	created_at: string | null;
 	quiz_title?: string;
@@ -274,6 +276,8 @@ export interface PlayerQuestion {
 	poll_counts?: Record<string, number>;
 	poll_total?: number;
 	board?: DiscussionBoard;
+	is_retry?: boolean;
+	next_media_url?: string | null;
 }
 
 export interface LeaderboardEntry {
@@ -301,6 +305,8 @@ export interface ReviewItem {
 	my_is_correct: boolean | null;
 	my_points: number;
 	my_time_ms: number | null;
+	attempt_count?: number;
+	first_try_failed?: boolean;
 }
 
 export interface BonusNotice {
@@ -353,6 +359,9 @@ export interface PlayState {
 		question_count: number;
 		paused: boolean;
 		revealed: boolean;
+		opens_at?: string | null;
+		not_open?: boolean;
+		retry_count?: number;
 		expires_at: string | null;
 	};
 	quiz: { id: number; title: string };
@@ -384,6 +393,8 @@ export interface AnswerFeedback {
 	powerups_gained: string[];
 	bonus?: BonusState;
 	bonus_awarded?: boolean;
+	is_retry?: boolean;
+	retry_pending?: boolean;
 	finished_all_questions: boolean;
 	poll_counts?: Record<string, number> | null;
 	poll_total?: number;
@@ -400,6 +411,7 @@ export interface ReportQuestion {
 	points: number;
 	answered: number;
 	correct: number;
+	first_try_failed?: number;
 	accuracy: number | null;
 }
 
@@ -408,6 +420,9 @@ export interface ReportCell {
 	is_correct: boolean | null;
 	points: number;
 	time_ms: number;
+	first_try_correct?: boolean | null;
+	first_try_failed?: boolean;
+	attempt_count?: number;
 }
 
 export interface ReportPlayer {

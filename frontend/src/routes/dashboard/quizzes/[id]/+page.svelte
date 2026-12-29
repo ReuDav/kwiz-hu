@@ -30,6 +30,7 @@
 	let addMenuOpen = $state(false);
 	let addMenuUp = $state(false);
 	let addMenuWrap = $state<HTMLDivElement | null>(null);
+	let bulkTime = $state(30);
 
 	function closeAddMenuOnOutside(event: MouseEvent) {
 		if (addMenuOpen && addMenuWrap && !addMenuWrap.contains(event.target as Node)) {
@@ -90,6 +91,26 @@
 		}
 		loading = false;
 	});
+
+	function applyBulkTime() {
+		saveError = '';
+		savedMessage = '';
+		const value = Math.round(Number(bulkTime));
+		if (!Number.isFinite(value) || value < 5 || value > 900) {
+			saveError = 'Az időlimit 5 és 900 másodperc között legyen.';
+			return;
+		}
+		bulkTime = value;
+		for (const q of quiz.questions) {
+			if (q.type === 'slide' || q.type === 'discussion_board') continue;
+			q.time_limit = value;
+		}
+		savedMessage = 'Időlimitek frissítve – a mentéshez nyomd meg a Mentés gombot.';
+	}
+
+	const bulkTimerCount = $derived(
+		quiz.questions.filter((q) => q.type !== 'slide' && q.type !== 'discussion_board').length
+	);
 
 	function addQuestion(type: QuestionType) {
 		quiz.questions.push(blankQuestion(type));
@@ -255,9 +276,25 @@
 			</div>
 		</div>
 
-		<div class="mt-8 flex items-center justify-between">
+		<div class="mt-8 flex flex-wrap items-center justify-between gap-2">
 			<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Kérdések ({quiz.questions.length})</h2>
 		</div>
+
+		{#if bulkTimerCount > 0}
+			<div class="card mt-4 flex flex-wrap items-end gap-3 p-4">
+				<div class="min-w-0 flex-1">
+					<label class="label" for="bulk-time">Kérdések ideje bulk módban</label>
+					<div class="flex flex-wrap items-center gap-2">
+						<input id="bulk-time" class="input !w-24" type="number" min="5" max="900" step="5" bind:value={bulkTime} />
+						<span class="text-sm text-slate-500">másodperc</span>
+					</div>
+					<p class="mt-1 text-xs text-slate-500">Minden időzítős kérdés ({bulkTimerCount}) idejét átírja. A diák és a beszélgetőtábla ideje nem változik.</p>
+				</div>
+				<button type="button" class="btn-secondary !px-3.5 !py-2 !text-sm" onclick={applyBulkTime}>
+					Beállítás minden kérdésre
+				</button>
+			</div>
+		{/if}
 
 		<div class="mt-4 space-y-4">
 			{#each quiz.questions as _, index}

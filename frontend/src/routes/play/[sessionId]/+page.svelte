@@ -11,6 +11,7 @@
 	import ConnectionStatus from '$components/ConnectionStatus.svelte';
 	import RichText from '$components/RichText.svelte';
 	import QuestionImage from '$components/QuestionImage.svelte';
+	import { preloadImage } from '$lib/media';
 	import { POWERUP_LABELS, POWERUP_DESCRIPTIONS } from '$lib/types';
 	import type { AnswerFeedback, AnswerValue, BonusNotice, BonusState, DiscussionBoard, MultiPartQuestion, PlayState, QuestionType, QuestionMetadata } from '$lib/types';
 	import BonusBar from '$components/BonusBar.svelte';
@@ -69,6 +70,8 @@
 	let lastPoint = { x: 0, y: 0 };
 	let submitting = $state(false);
 	let answerError = $state('');
+	// Optimista válasz: a kiválasztott válasz azonnal látszik, amíg a szerver válaszol.
+	let pendingAnswer = $state<{ questionId: number; answer: AnswerValue } | null>(null);
 
 	// Visszajelzés a saját válaszról
 	let feedback = $state<AnswerFeedback | null>(null);
@@ -324,6 +327,7 @@
 		kicked = isKick;
 		error = '';
 		answerError = '';
+		pendingAnswer = null;
 		stopTimers();
 		clearParticipantToken(sessionId);
 	}
@@ -579,6 +583,7 @@
 		const hostPaced = data.session.mode === 'live' && data.session.pace_type === 'instructor';
 		const q = data.question;
 		game = data;
+		if (q) preloadImage(q.next_media_url);
 		evaluateGuard();
 
 		// Indításkori 3-2-1 visszaszámlálás: a kérdés kezdete a jövőben van.
@@ -745,6 +750,8 @@
 
 		submitting = true;
 		answerError = '';
+		// Optimista UI: a beküldött választ azonnal megjelenítjük, nem várunk a hálózatra.
+		pendingAnswer = { questionId: q.id, answer };
 		try {
 			let data: AnswerFeedback;
 			if (media) {
@@ -785,6 +792,7 @@
 				await load(false);
 			}
 		} finally {
+			pendingAnswer = null;
 			submitting = false;
 		}
 	}
@@ -1485,6 +1493,17 @@
 				<p class="mt-2 text-sm text-slate-500">{error || 'Nem sikerült elérni a szervert.'}</p>
 				<button type="button" class="btn-primary mt-6" onclick={() => load(true)}>Újrapróbálom</button>
 			</div>
+		{:else if game.session.not_open}
+			<!-- A KIADOTT KVÍZ MÉG NEM NYÍLT MEG -->
+			<div class="mx-auto max-w-md rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8">
+				<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+					<Clock size={30} />
+				</div>
+				<h2 class="mt-4 text-2xl font-extrabold">Még nem nyílt meg</h2>
+				<p class="mt-1 text-slate-500">
+					A kvíz {#if game.session.opens_at}{new Date(game.session.opens_at).toLocaleString('hu-HU')}-tól {/if}tölthető ki. Gyere vissza később!
+				</p>
+			</div>
 		{:else if completed && game.review}
 			<!-- EREDMÉNYEK ÉS ÁTTEKINTÉS -->
 			{@const review = game.review}
@@ -1535,8 +1554,11 @@
 							</span>
 							<div class="select-guard min-w-0 flex-1 basis-48">
 								<div class="break-words font-bold"><RichText text={r.question_text} /></div>
+								{#if r.first_try_failed}
+									<span class="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800" title="A kérdés nem sikerült elsőre">Nem elsőre</span>
+								{/if}
 								{#if r.media_url}
-									<QuestionImage src={r.media_url} alt="Kérdés képe" style={r.metadata?.media_style} size="sm" class="mt-2" />
+									<QuestionImage src={r.media_url} alt="Kérdés képe" style={r.metadata?.media_style} size="sm" loading="lazy" class="mt-2" />
 								{/if}
 							</div>
 							{#if r.my_is_correct === true}
@@ -1572,7 +1594,7 @@
 									<div class="rounded-lg bg-slate-50 px-3 py-2 sm:col-span-2">
 										<p class="text-xs text-slate-400">A te válaszod</p>
 										{#if r.type === 'draw'}
-											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" class="mt-1 max-h-64 max-w-full rounded-lg border border-slate-200 bg-white" />
+											<img src={(r.my_answer as { media: string }).media} alt="Rajzolt válasz" loading="lazy" decoding="async" class="mt-1 max-h-64 max-w-full rounded-lg border border-slate-200 bg-white" />
 										{/if}
 									</div>
 								{/if}
@@ -1613,6 +1635,27 @@
 				<p class="mt-4 text-xs text-slate-400">Belépőkód: <span class="font-mono font-bold tracking-widest">{game.session.join_code}</span></p>
 			</div>
 
+		{:else if pendingAnswer && question && pendingAnswer.questionId === question.id}
+			<!-- OPTIMISTA VÁLASZ: azonnali visszajelzés, amíg a szerver válaszol -->
+			<div class="mx-auto max-w-2xl">
+				<div class="rounded-3xl bg-white p-5 text-center text-slate-900 shadow-xl sm:p-8" role="status" aria-live="polite">
+					<div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+						<LoaderCircle class="animate-spin motion-reduce:animate-none" size={34} />
+					</div>
+					<h2 class="mt-4 text-2xl font-extrabold">{pendingAnswer.answer === null ? 'Idő lejárt' : 'Válasz elküldve!'}</h2>
+					<p class="mt-1 text-sm text-slate-500">{pendingAnswer.answer === null ? 'Válasz nélkül küldjük be…' : 'Értékelés folyamatban…'}</p>
+					{#if question.question_text}
+						<div class="select-guard mt-4 text-sm font-semibold text-slate-600"><RichText text={question.question_text} /></div>
+					{/if}
+					{#if pendingAnswer.answer !== null}
+						<div class="mt-5 rounded-2xl bg-slate-50 px-4 py-3 text-left text-sm">
+							<p class="text-xs font-semibold uppercase tracking-wide text-slate-400">A te válaszod</p>
+							<div class="mt-0.5 font-bold text-slate-800"><RichText text={answerText(question.type, question.options, pendingAnswer.answer, question.metadata)} /></div>
+						</div>
+					{/if}
+				</div>
+			</div>
+
 		{:else if feedback}
 			<!-- VISSZAJELZÉS A VÁLASZRA -->
 			<div class="mx-auto max-w-2xl">
@@ -1640,7 +1683,11 @@
 							<Check size={34} />
 						</div>
 						<h2 class="mt-4 text-2xl font-extrabold text-emerald-600">Helyes válasz!</h2>
-						<p class="mt-1 text-3xl font-extrabold text-emerald-600">+{feedback.points_earned} pont</p>
+						{#if feedback.is_retry}
+							<p class="mt-1 text-sm font-semibold text-emerald-700">Sikeres újrapróbálkozás – pont nem jár érte.</p>
+						{:else}
+							<p class="mt-1 text-3xl font-extrabold text-emerald-600">+{feedback.points_earned} pont</p>
+						{/if}
 						{#if feedback.applied_power === 'double_points'}
 							<p class="mt-1 text-xs font-bold text-amber-600">2× pont szuper képesség érvényesült!</p>
 						{:else if feedback.applied_power === 'supersonic'}
@@ -1653,7 +1700,7 @@
 							<X size={34} />
 						</div>
 						<h2 class="mt-4 text-2xl font-extrabold text-rose-600">Sajnos nem talált!</h2>
-						<p class="mt-1 text-sm text-slate-500">Ezúttal nem jár pont.</p>
+						<p class="mt-1 text-sm text-slate-500">{feedback.is_retry ? 'Az újrapróbálkozás nem sikerült. A kérdés a riportban „Nem elsőre” jelzést kap.' : 'Ezúttal nem jár pont.'}</p>
 					{/if}
 
 					{#if answeredQuestion}
@@ -1754,7 +1801,7 @@
 						{#if /\.(mp4|webm|ogg)(\?.*)?$/i.test(question.media_url) || question.media_url.includes('video')}
 							<video controls src={question.media_url} class="mt-4 max-h-72 w-full max-w-full rounded-xl bg-black"><track kind="captions" /></video>
 						{:else}
-							<QuestionImage src={question.media_url} alt="Dia képe" style={question.metadata?.media_style} size="lg" class="select-guard mt-4" />
+							<QuestionImage src={question.media_url} alt="Dia képe" style={question.metadata?.media_style} size="lg" priority class="select-guard mt-4" />
 						{/if}
 					{/if}
 					{#if typeof question.metadata?.body === 'string' && question.metadata.body}
@@ -1782,7 +1829,7 @@
 					</div>
 					<h2 class="select-guard mt-4 break-words text-xl font-extrabold leading-snug sm:text-3xl"><RichText text={question.question_text} /></h2>
 					{#if question.media_url}
-						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" class="select-guard mt-4" />
+						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" priority class="select-guard mt-4" />
 					{/if}
 
 					{#if boardError}
@@ -1954,9 +2001,15 @@
 						</p>
 					{/if}
 
+					{#if question.is_retry}
+						<p class="mt-4 rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-800">
+							Újrapróbálkozás: ezt a kérdést korábban elhibáztad. Pont nem jár érte.
+						</p>
+					{/if}
+
 					<h2 class="select-guard mt-5 break-words text-xl font-extrabold leading-snug sm:text-3xl"><RichText text={question.question_text} /></h2>
 					{#if question.media_url}
-						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" class="select-guard mt-4" />
+						<QuestionImage src={question.media_url} alt="Kérdés képe" style={question.metadata?.media_style} size="md" priority class="select-guard mt-4" />
 					{/if}
 
 					{#if answerError}
@@ -2091,6 +2144,8 @@
 										src={String(question.metadata?.image_url ?? question.media_url ?? '')}
 										alt="Hotspot kép"
 										class="block w-full select-none"
+										decoding="async"
+										fetchpriority="high"
 										draggable="false"
 									/>
 								</button>
@@ -2262,7 +2317,7 @@
 							{@const lpins = Array.isArray(lmeta.pins) ? lmeta.pins : []}
 							<p class="mb-3 text-sm text-slate-500">Húzd a címkét a megfelelő pontra, vagy kattints egy címkére, majd egy pontra.</p>
 							<div class="relative overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-50">
-								<img src={String(lmeta.image_url ?? question.media_url ?? '')} alt="Feliratozandó kép" class="block w-full select-none" draggable="false" />
+								<img src={String(lmeta.image_url ?? question.media_url ?? '')} alt="Feliratozandó kép" class="block w-full select-none" decoding="async" fetchpriority="high" draggable="false" />
 								{#each lpins as pin, pi}
 									<button
 										type="button"

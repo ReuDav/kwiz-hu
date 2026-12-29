@@ -27,7 +27,8 @@
 		Layers,
 		BookOpen,
 		Search,
-		Mail
+		Mail,
+		RefreshCw
 	} from 'lucide-svelte';
 
 	let quizzes = $state<QuizSummary[]>([]);
@@ -39,7 +40,9 @@
 	let mode = $state<SessionMode>('live');
 	let pace = $state<SessionPace>('instructor');
 	let gameStyle = $state<GameStyle>('classic');
-	let expiresMinutes = $state(1440);
+	let opensAt = $state('');
+	let expiresAt = $state('');
+	let retryCount = $state(1);
 	let creating = $state(false);
 	let hostError = $state('');
 	let copiedSessionId = $state<number | null>(null);
@@ -49,6 +52,12 @@
 	let mailingSession = $state<Session | null>(null);
 	let ownClass = $state(false);
 	let shuffleQuestions = $state(false);
+	let editingSession = $state<Session | null>(null);
+	let editOpensAt = $state('');
+	let editExpiresAt = $state('');
+	let editRetryCount = $state(1);
+	let savingSession = $state(false);
+	let editError = $state('');
 
 	const activeSessions = $derived(sessions.filter((s) => s.status === 'active').length);
 	const totalPlayers = $derived(sessions.reduce((sum, s) => sum + (s.participant_count ?? 0), 0));
@@ -107,21 +116,84 @@
 		}
 	}
 
+	function toLocalInput(iso: string | null | undefined): string {
+		if (!iso) return '';
+		const d = new Date(iso);
+		if (Number.isNaN(d.getTime())) return '';
+		const pad = (n: number) => String(n).padStart(2, '0');
+		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+	}
+
+	function setDefaultWindow() {
+		const start = new Date();
+		start.setSeconds(0, 0);
+		const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+		opensAt = toLocalInput(start.toISOString());
+		expiresAt = toLocalInput(end.toISOString());
+	}
+
 	function openHost(quiz: QuizSummary) {
 		hostingQuiz = quiz;
 		mode = 'live';
 		pace = 'instructor';
 		gameStyle = 'classic';
-		expiresMinutes = 1440;
+		setDefaultWindow();
+		retryCount = 1;
 		ownClass = false;
 		shuffleQuestions = false;
 		hostError = '';
 	}
 
+	function openSessionEdit(session: Session) {
+		editingSession = session;
+		editOpensAt = toLocalInput(session.opens_at ?? session.created_at ?? null);
+		editExpiresAt = toLocalInput(session.expires_at);
+		editRetryCount = session.settings?.retry_count ?? 0;
+		editError = '';
+	}
+
+	async function saveSessionEdit() {
+		if (!editingSession || savingSession) return;
+		editError = '';
+		if (!editOpensAt || !editExpiresAt) {
+			editError = 'Add meg a kezdést és a határidőt.';
+			return;
+		}
+		savingSession = true;
+		try {
+			await api('/sessions/update.php', {
+				method: 'POST',
+				auth: true,
+				body: {
+					session_id: editingSession.id,
+					opens_at: new Date(editOpensAt).toISOString(),
+					expires_at: new Date(editExpiresAt).toISOString(),
+					retry_count: Number(editRetryCount) || 0
+				}
+			});
+			editingSession = null;
+			await load();
+		} catch (e) {
+			editError = e instanceof ApiError ? e.message : 'Nem sikerült menteni a beállításokat.';
+		} finally {
+			savingSession = false;
+		}
+	}
+
 	async function createSession() {
 		if (!hostingQuiz) return;
-		creating = true;
 		hostError = '';
+		if (mode === 'assigned') {
+			if (!opensAt || !expiresAt) {
+				hostError = 'Add meg a kitölthető időszak kezdetét és végét.';
+				return;
+			}
+			if (new Date(expiresAt).getTime() <= new Date(opensAt).getTime()) {
+				hostError = 'A határidő későbbi legyen, mint a kezdés.';
+				return;
+			}
+		}
+		creating = true;
 		try {
 			const data = await api<{ session: Session }>('/sessions/create.php', {
 				method: 'POST',
@@ -131,7 +203,9 @@
 					mode,
 					pace_type: pace,
 					game_style: gameStyle,
-					expires_in_minutes: expiresMinutes,
+					opens_at: mode === 'assigned' ? new Date(opensAt).toISOString() : null,
+					expires_at: mode === 'assigned' ? new Date(expiresAt).toISOString() : null,
+					retry_count: Number(retryCount) || 0,
 					shuffle_questions: shuffleQuestions,
 					own_class: mode === 'assigned' ? ownClass : false
 				}
@@ -304,16 +378,16 @@
 
 		<section class="mt-12" id="groups">
 			<div class="mb-4 flex flex-wrap items-center gap-2">
-				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Csoportok</h2>
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Csoportok és osztályok</h2>
 				<span class="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200/70">{groups.length}</span>
 				<button type="button" class="btn-primary ml-auto !px-3 !py-2 !text-xs" onclick={() => openGroup(null)}>
-					<Plus size={14} /> Új csoport
+					<Plus size={14} /> Új csoport / osztály
 				</button>
 			</div>
 
 			{#if groups.length === 0}
 				<div class="card px-6 py-8 text-center text-slate-500">
-					Még nincs csoportod. Hozz létre egyet, hogy a házi feladatot egy kattintással elküldhesd a résztvevőknek.
+					Még nincs csoportod vagy osztályod. Hozz létre egyet, hogy a házi feladatot egy kattintással elküldhesd a résztvevőknek.
 				</div>
 			{:else}
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -405,8 +479,18 @@
 										· {session.settings.game_style === 'test' ? 'Vizsga mód' : 'Klasszikus'}
 									</span>
 									<span class="flex items-center gap-1"><Users size={13} /> {session.participant_count ?? 0} játékos</span>
-									{#if session.expires_at}
-										<span class="flex items-center gap-1"><Clock size={13} /> Határidő: {new Date(session.expires_at).toLocaleString('hu-HU')}</span>
+									{#if session.opens_at || session.expires_at}
+										<span class="flex items-center gap-1">
+											<Clock size={13} />
+											{#if session.opens_at}
+												{new Date(session.opens_at).toLocaleString('hu-HU')}{#if session.expires_at} – {new Date(session.expires_at).toLocaleString('hu-HU')}{/if}
+											{:else}
+												Határidő: {new Date(session.expires_at!).toLocaleString('hu-HU')}
+											{/if}
+										</span>
+									{/if}
+									{#if session.mode === 'assigned' && (session.settings?.retry_count ?? 0) > 0}
+										<span class="flex items-center gap-1"><RefreshCw size={13} /> Újrapróbálkozás: {session.settings.retry_count}</span>
 									{/if}
 								</div>
 								{#if session.mode === 'assigned' && session.status !== 'finished'}
@@ -419,6 +503,9 @@
 										</button>
 										<button type="button" class="btn-secondary !px-2.5 !py-1 !text-xs" onclick={() => (mailingSession = session)}>
 											<Mail size={13} /> E-mail küldése
+										</button>
+										<button type="button" class="btn-secondary !px-2.5 !py-1 !text-xs" onclick={() => openSessionEdit(session)}>
+											<CalendarClock size={13} /> Időpontok
 										</button>
 									</div>
 								{/if}
@@ -498,15 +585,20 @@
 						</select>
 					</div>
 				{:else}
-					<div>
-						<label class="label" for="expires">Határidő</label>
-						<select id="expires" class="input" bind:value={expiresMinutes}>
-							<option value={60}>1 óra múlva</option>
-							<option value={1440}>1 nap múlva</option>
-							<option value={4320}>3 nap múlva</option>
-							<option value={10080}>1 hét múlva</option>
-							<option value={43200}>30 nap múlva</option>
-						</select>
+					<div class="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+						<div>
+							<label class="label" for="opens-at">Kitölthető ettől</label>
+							<input id="opens-at" class="input" type="datetime-local" bind:value={opensAt} />
+						</div>
+						<div>
+							<label class="label" for="expires-at">Kitölthető eddig</label>
+							<input id="expires-at" class="input" type="datetime-local" bind:value={expiresAt} />
+						</div>
+					</div>
+					<div class="mt-3">
+						<label class="label" for="retry-count">Újrapróbálkozások száma</label>
+						<input id="retry-count" class="input" type="number" min="0" max="20" step="1" bind:value={retryCount} />
+						<p class="mt-1 text-xs text-slate-500">Játékos tempójú módban minden 5 rossz válasz után 1, legrégebben elhibázott kérdés újrapróbálható. 0 = nincs újrapróbálkozás.</p>
 					</div>
 					<label class="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-slate-200/80 bg-white/60 p-3.5">
 						<input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent-line)]" bind:checked={ownClass} />
@@ -556,6 +648,47 @@
 					<button type="button" class="btn-primary" onclick={createSession} disabled={creating}>
 						{#if creating}<LoaderCircle class="animate-spin" size={18} />{:else}<CheckCircle2 size={18} />{/if}
 						Munkamenet indítása
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if editingSession}
+	<div class="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4">
+		<div class="modal-panel card max-h-[92vh] w-full max-w-md overflow-y-auto p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="Kiadott munkamenet időpontjai">
+			<div class="flex items-start justify-between gap-4">
+				<div class="min-w-0">
+					<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">Kitölthető időszak</h2>
+					<p class="mt-1 truncate text-sm text-slate-500">{editingSession.quiz_title || 'Kvíz'}</p>
+				</div>
+				<button type="button" class="btn-ghost !px-2" onclick={() => (editingSession = null)} disabled={savingSession} aria-label="Bezárás">
+					<X size={18} />
+				</button>
+			</div>
+			<div class="mt-5 space-y-4">
+				<div>
+					<label class="label" for="edit-opens-at">Kitölthető ettől</label>
+					<input id="edit-opens-at" class="input" type="datetime-local" bind:value={editOpensAt} disabled={savingSession} />
+				</div>
+				<div>
+					<label class="label" for="edit-expires-at">Kitölthető eddig</label>
+					<input id="edit-expires-at" class="input" type="datetime-local" bind:value={editExpiresAt} disabled={savingSession} />
+				</div>
+				<div>
+					<label class="label" for="edit-retry-count">Újrapróbálkozások száma</label>
+					<input id="edit-retry-count" class="input" type="number" min="0" max="20" step="1" bind:value={editRetryCount} disabled={savingSession} />
+					<p class="mt-1 text-xs text-slate-500">Minden 5 rossz válasz után 1 kérdés újrapróbálható, legfeljebb ennyi alkalommal.</p>
+				</div>
+				{#if editError}
+					<p class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{editError}</p>
+				{/if}
+				<div class="flex flex-wrap justify-end gap-2">
+					<button type="button" class="btn-secondary" onclick={() => (editingSession = null)} disabled={savingSession}>Mégse</button>
+					<button type="button" class="btn-primary" onclick={saveSessionEdit} disabled={savingSession}>
+						{#if savingSession}<LoaderCircle class="animate-spin" size={18} />{:else}<CheckCircle2 size={18} />{/if}
+						Mentés
 					</button>
 				</div>
 			</div>

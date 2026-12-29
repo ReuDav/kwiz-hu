@@ -22,4 +22,6 @@ if ((int) $quiz['creator_id'] !== (int) $user['id']) {
 }
 
 $db->prepare('DELETE FROM quizzes WHERE id = ? AND creator_id = ?')->execute([$id, $user['id']]);
+Quiz::forget($id);
+Quiz::forgetQuizLists((int) $user['id']);
 Response::ok(['deleted' => true]);

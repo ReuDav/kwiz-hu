@@ -71,9 +71,18 @@ try {
             ->execute([(int) $user['id'], $name, $now, $now]);
         $id = (int) $db->lastInsertId();
     }
-    $ins = $db->prepare('INSERT INTO participant_group_members (group_id, name, email, created_at) VALUES (?, ?, ?, ?)');
-    foreach ($members as $m) {
-        $ins->execute([$id, $m['name'], $m['email'], $now]);
+    foreach (array_chunk($members, 100) as $chunk) {
+        $rows = [];
+        $params = [];
+        foreach ($chunk as $m) {
+            $rows[] = '(?, ?, ?, ?)';
+            $params[] = $id;
+            $params[] = $m['name'];
+            $params[] = $m['email'];
+            $params[] = $now;
+        }
+        $db->prepare('INSERT INTO participant_group_members (group_id, name, email, created_at) VALUES ' . implode(',', $rows))
+            ->execute($params);
     }
     $db->commit();
 } catch (Throwable $e) {

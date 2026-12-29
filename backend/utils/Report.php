@@ -34,7 +34,7 @@ final class Report
 
         $qStats = [];
         foreach ($questions as $q) {
-            $qStats[(int) $q['id']] = ['answered' => 0, 'correct' => 0, 'scored' => 0];
+            $qStats[(int) $q['id']] = ['answered' => 0, 'correct' => 0, 'scored' => 0, 'first_try_failed' => 0];
         }
 
         $players = [];
@@ -54,12 +54,21 @@ final class Report
                     continue;
                 }
                 $isCorrect = $r['is_correct'] === null ? null : ((int) $r['is_correct'] === 1);
+                $firstTryRaw = array_key_exists('first_try_correct', $r) ? $r['first_try_correct'] : null;
+                $firstTryCorrect = $firstTryRaw === null ? $isCorrect : ((int) $firstTryRaw === 1);
+                $firstTryFailed = $firstTryCorrect === false;
                 $cells['q' . $qid] = [
                     'selected' => json_decode((string) $r['selected_answer_json'], true),
                     'is_correct' => $isCorrect,
                     'points' => (int) $r['points_earned'],
                     'time_ms' => (int) $r['response_time_ms'],
+                    'first_try_correct' => $firstTryCorrect,
+                    'first_try_failed' => $firstTryFailed,
+                    'attempt_count' => (int) ($r['attempt_count'] ?? 1),
                 ];
+                if ($firstTryFailed) {
+                    $qStats[$qid]['first_try_failed']++;
+                }
                 $qStats[$qid]['answered']++;
                 $answered++;
                 $totalTime += (int) $r['response_time_ms'];
@@ -111,6 +120,7 @@ final class Report
                 'points' => (int) $q['points'],
                 'answered' => $stats['answered'],
                 'correct' => $stats['correct'],
+                'first_try_failed' => $stats['first_try_failed'],
                 'accuracy' => $accuracy,
             ];
             if ($accuracy !== null) {

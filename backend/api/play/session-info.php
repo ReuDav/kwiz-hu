@@ -42,4 +42,7 @@ Response::ok([
     'mode' => (string) $session['mode'],
     'status' => $status,
     'own_class' => (bool) ($settings['own_class'] ?? false),
+    'opens_at' => isset($session['opens_at']) && $session['opens_at'] !== null ? iso_utc((string) $session['opens_at']) : null,
+    'expires_at' => isset($session['expires_at']) && $session['expires_at'] !== null ? iso_utc((string) $session['expires_at']) : null,
+    'retry_count' => max(0, (int) ($settings['retry_count'] ?? 0)),
 ]);

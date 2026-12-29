@@ -79,7 +79,7 @@
 	<div class="modal-panel card max-h-[92vh] w-full max-w-xl overflow-y-auto p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="Csoport szerkesztése">
 		<div class="flex items-start justify-between gap-4">
 			<div>
-				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">{group ? 'Csoport szerkesztése' : 'Új csoport'}</h2>
+				<h2 class="text-2xl font-extrabold tracking-[-0.015em] text-slate-900">{group ? 'Csoport / osztály szerkesztése' : 'Új csoport / osztály'}</h2>
 				<p class="mt-1 text-sm text-slate-500">A tagok nevét és e-mail címét egyszer rögzíted, utána a házi feladatot egy kattintással elküldheted nekik.</p>
 			</div>
 			<button type="button" class="btn-ghost !px-2" onclick={onclose} disabled={saving} aria-label="Bezárás">
@@ -89,7 +89,7 @@
 
 		<div class="mt-5 space-y-4">
 			<div>
-				<label class="label" for="group-name">Csoport neve</label>
+				<label class="label" for="group-name">Csoport / osztály neve</label>
 				<input id="group-name" class="input" type="text" maxlength="120" bind:value={name} placeholder="Pl. 10. E osztály" autocomplete="off" />
 			</div>
 

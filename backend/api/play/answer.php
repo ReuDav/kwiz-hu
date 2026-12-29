@@ -39,6 +39,9 @@ $status = (string) $p['status'];
 if ($status !== 'active') {
     Response::error('A játék nem aktív.', 422);
 }
+if (!Game::isSessionOpen($p)) {
+    Response::error('A kvíz még nem tölthető ki.', 422);
+}
 if ($p['session_revealed_at'] !== null && $mode === 'live' && $pace === 'instructor') {
     Response::error('A helyes választ már felfedték.', 422);
 }
@@ -54,7 +57,22 @@ $questions = Game::sessionQuestions($settings, Quiz::fetchQuestions($db, (int) $
 $count = count($questions);
 
 $isHostPaced = ($mode === 'live' && $pace === 'instructor');
-$activeIndex = $isHostPaced ? (int) $p['session_index'] : (int) $p['current_question_index'];
+$isRetry = false;
+if ($isHostPaced) {
+    $activeIndex = (int) $p['session_index'];
+} else {
+    $activeIndex = (int) $p['current_question_index'];
+    $retryQid = isset($p['retry_question_id']) && $p['retry_question_id'] !== null ? (int) $p['retry_question_id'] : 0;
+    if ($retryQid > 0) {
+        foreach ($questions as $qi => $qq) {
+            if ((int) $qq['id'] === $retryQid) {
+                $activeIndex = $qi;
+                $isRetry = true;
+                break;
+            }
+        }
+    }
+}
 
 if ($activeIndex < 0 || $activeIndex >= $count) {
     Response::error('Nincs aktuális kérdés.', 422);
@@ -110,9 +128,18 @@ try {
         throw new RuntimeException('A játékos nem található.');
     }
 
-    $dup = $db->prepare('SELECT id FROM responses WHERE session_id = ? AND participant_id = ? AND question_id = ? LIMIT 1');
+    $dup = $db->prepare('SELECT * FROM responses WHERE session_id = ? AND participant_id = ? AND question_id = ? LIMIT 1');
     $dup->execute([$sessionId, $participantId, $questionId]);
-    if ($dup->fetchColumn() !== false) {
+    $existing = $dup->fetch();
+    if ($isRetry) {
+        if (!is_array($existing)) {
+            $db->rollBack();
+            if ($uploadedFilename !== null) {
+                Media::deleteFile($uploadedFilename);
+            }
+            Response::error('Ez a kérdés már nem próbálható újra.', 409);
+        }
+    } elseif ($existing !== false) {
         $db->rollBack();
         if ($uploadedFilename !== null) {
             Media::deleteFile($uploadedFilename);
@@ -140,109 +167,149 @@ try {
     $doublePointsApplied = false;
     $appliedPower = null;
 
-		$points = 0;
-	$newStreak = $oldStreak;
+    $points = 0;
+    $newStreak = $oldStreak;
 
-	if ($isCorrect === null) {
-		// Szavazás, kézi értékelésű típusok, dia, beszélgetőtábla: nincs automatikus pont
-	} elseif ($isCorrect) {
-		$newStreak = $oldStreak + 1;
-		$points = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $newStreak, $gameStyle);
-		if ($activeUse !== null) {
-			if (($activeUse['powerup'] ?? '') === 'double_points') {
-				$points *= 2;
-				$doublePointsApplied = true;
-				$appliedPower = 'double_points';
-			} elseif (($activeUse['powerup'] ?? '') === 'supersonic' && $elapsedMs <= Game::POWER_SUPERSONIC_WINDOW_MS) {
-				$points = (int) round($points * Game::POWER_SUPERSONIC_MULTIPLIER);
-				$appliedPower = 'supersonic';
-			}
-		}
-		// Minden 3. helyes válasz után a játékos Strike vagy Pajzs bónuszt választhat.
-		if ($powerupsEnabled) {
-			$bonus['progress'] = (int) $bonus['progress'] + 1;
-			if ($bonus['progress'] >= 3) {
-				$bonus['progress'] = 0;
-				$bonus['choices'] = min(9, (int) $bonus['choices'] + 1);
-				$bonusAwarded = true;
-			}
-		}
-	} else {
-		// Részpontszám: csak akkor jár, ha a típus engedi és nincs hibás válasz
-		$meta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
-		$ratio = 0.0;
-		if (
-			in_array($question['type'], ['multiple_select', 'hot_text'], true)
-			&& !empty($meta['partial_scoring'])
-			&& is_array($selected) && count($selected) > 0
-		) {
-			$cor = array_map('intval', (array) $question['correct_answers']);
-			$selInt = array_map('intval', $selected);
-			if (count($cor) > 0 && count(array_diff($selInt, $cor)) === 0) {
-				$ratio = count(array_unique($selInt)) / count(array_unique($cor));
-			}
-		} elseif (
-			$question['type'] === 'categorize'
-			&& !empty($meta['partial_scoring'])
-			&& is_array($selected) && count($selected) > 0
-		) {
-			$cor = array_values(array_map('intval', (array) $question['correct_answers']));
-			$selInt = array_values(array_map('intval', $selected));
-			$ok = 0;
-			foreach ($cor as $i => $g) {
-				if (($selInt[$i] ?? -1) === $g) {
-					$ok++;
-				}
-			}
-			if (count($cor) > 0) {
-				$ratio = $ok / count($cor);
-			}
-		} elseif ($question['type'] === 'multi_part' && $selected !== null) {
-			$ratio = Game::multiPartRatio($question, $selected);
-		}
-		if ($ratio > 0) {
-			$base = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $oldStreak, $gameStyle);
-			$points = (int) round($base * $ratio);
-			if ($activeUse !== null && ($activeUse['powerup'] ?? '') === 'double_points') {
-				$points *= 2;
-				$doublePointsApplied = true;
-				$appliedPower = 'double_points';
-			}
-		}
-		$newStreak = 0;
-	}
-
-    $newScore = $oldScore + $points;
-
-    $nextIndex = $activeIndex + 1;
-    $answeredAll = $nextIndex >= $count;
-
-    if ($isHostPaced) {
-        // A hoszt lépteti a kérdéseket, a játékos saját mutatója nem változik
-        $db->prepare('UPDATE participants SET score = ?, streak = ?, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
-            ->execute([$newScore, $newStreak, Game::bonusStateJson($bonus), now_utc(), $participantId]);
+    if ($isRetry) {
+        // Újrapróbálkozás: pont és sorozat nem változik.
+    } elseif ($isCorrect === null) {
+        // Szavazás, kézi értékelésű típusok, dia, beszélgetőtábla: nincs automatikus pont
+    } elseif ($isCorrect) {
+        $newStreak = $oldStreak + 1;
+        $points = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $newStreak, $gameStyle);
+        if ($activeUse !== null) {
+            if (($activeUse['powerup'] ?? '') === 'double_points') {
+                $points *= 2;
+                $doublePointsApplied = true;
+                $appliedPower = 'double_points';
+            } elseif (($activeUse['powerup'] ?? '') === 'supersonic' && $elapsedMs <= Game::POWER_SUPERSONIC_WINDOW_MS) {
+                $points = (int) round($points * Game::POWER_SUPERSONIC_MULTIPLIER);
+                $appliedPower = 'supersonic';
+            }
+        }
+        // Minden 3. helyes válasz után a játékos Strike vagy Pajzs bónuszt választhat.
+        if ($powerupsEnabled) {
+            $bonus['progress'] = (int) $bonus['progress'] + 1;
+            if ($bonus['progress'] >= 3) {
+                $bonus['progress'] = 0;
+                $bonus['choices'] = min(9, (int) $bonus['choices'] + 1);
+                $bonusAwarded = true;
+            }
+        }
     } else {
-        $db->prepare('UPDATE participants SET score = ?, streak = ?, current_question_index = ?, question_started_at = NULL, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
-            ->execute([$newScore, $newStreak, $nextIndex, Game::bonusStateJson($bonus), now_utc(), $participantId]);
+        // Részpontszám: csak akkor jár, ha a típus engedi és nincs hibás válasz
+        $meta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
+        $ratio = 0.0;
+        if (
+            in_array($question['type'], ['multiple_select', 'hot_text'], true)
+            && !empty($meta['partial_scoring'])
+            && is_array($selected) && count($selected) > 0
+        ) {
+            $cor = array_map('intval', (array) $question['correct_answers']);
+            $selInt = array_map('intval', $selected);
+            if (count($cor) > 0 && count(array_diff($selInt, $cor)) === 0) {
+                $ratio = count(array_unique($selInt)) / count(array_unique($cor));
+            }
+        } elseif (
+            $question['type'] === 'categorize'
+            && !empty($meta['partial_scoring'])
+            && is_array($selected) && count($selected) > 0
+        ) {
+            $cor = array_values(array_map('intval', (array) $question['correct_answers']));
+            $selInt = array_values(array_map('intval', $selected));
+            $ok = 0;
+            foreach ($cor as $i => $g) {
+                if (($selInt[$i] ?? -1) === $g) {
+                    $ok++;
+                }
+            }
+            if (count($cor) > 0) {
+                $ratio = $ok / count($cor);
+            }
+        } elseif ($question['type'] === 'multi_part' && $selected !== null) {
+            $ratio = Game::multiPartRatio($question, $selected);
+        }
+        if ($ratio > 0) {
+            $base = Game::calculatePoints((int) $question['points'], $remainingMs, $effectiveLimitSec, $oldStreak, $gameStyle);
+            $points = (int) round($base * $ratio);
+            if ($activeUse !== null && ($activeUse['powerup'] ?? '') === 'double_points') {
+                $points *= 2;
+                $doublePointsApplied = true;
+                $appliedPower = 'double_points';
+            }
+        }
+        $newStreak = 0;
     }
 
-    $isCorrectDb = $isCorrect === null ? null : ($isCorrect ? 1 : 0);
+    $newScore = $oldScore + $points;
     $responseTimeMs = (int) min(3600000.0, round($elapsedMs));
+    $isCorrectDb = $isCorrect === null ? null : ($isCorrect ? 1 : 0);
+    $nowStr = now_utc();
 
-    $ins = $db->prepare(
-        'INSERT INTO responses (session_id, participant_id, question_id, selected_answer_json, is_correct, response_time_ms, points_earned, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $ins->execute([
-        $sessionId,
-        $participantId,
-        $questionId,
-        json_encode($selected, JSON_UNESCAPED_UNICODE),
-        $isCorrectDb,
-        $responseTimeMs,
-        $points,
-        now_utc(),
-    ]);
+    $newRetryId = 0;
+    $newRetriesUsed = (int) ($fresh['retries_used'] ?? 0);
+    $nextIndex = (int) $fresh['current_question_index'];
+    $finishedAll = false;
+
+    if ($isRetry) {
+        $db->prepare(
+            'UPDATE responses SET selected_answer_json = ?, is_correct = ?, response_time_ms = ?, attempt_count = attempt_count + 1, updated_at = ? WHERE id = ?'
+        )->execute([
+            json_encode($selected, JSON_UNESCAPED_UNICODE),
+            $isCorrectDb,
+            $responseTimeMs,
+            $nowStr,
+            (int) $existing['id'],
+        ]);
+        $db->prepare('UPDATE participants SET score = ?, streak = ?, question_started_at = NULL, powerups_json = ?, powerup_use_json = NULL, retry_question_id = NULL, last_seen_at = ? WHERE id = ?')
+            ->execute([$newScore, $newStreak, Game::bonusStateJson($bonus), $nowStr, $participantId]);
+        $finishedAll = $nextIndex >= $count;
+    } else {
+        $ins = $db->prepare(
+            'INSERT INTO responses (session_id, participant_id, question_id, selected_answer_json, is_correct, response_time_ms, points_earned, attempt_count, first_try_correct, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
+        );
+        $ins->execute([
+            $sessionId,
+            $participantId,
+            $questionId,
+            json_encode($selected, JSON_UNESCAPED_UNICODE),
+            $isCorrectDb,
+            $responseTimeMs,
+            $points,
+            $isCorrectDb,
+            $nowStr,
+        ]);
+
+        $nextIndex = $activeIndex + 1;
+        if (!$isHostPaced && $isCorrect === false) {
+            $maxRetries = max(0, (int) ($settings['retry_count'] ?? 0));
+            $pick = Game::retryQuestionFor($db, $sessionId, $participantId, $maxRetries, $newRetriesUsed);
+            if ($pick !== null) {
+                $newRetryId = $pick;
+                $newRetriesUsed++;
+            }
+        }
+
+        if ($isHostPaced) {
+            // A hoszt lépteti a kérdéseket, a játékos saját mutatója nem változik
+            $db->prepare('UPDATE participants SET score = ?, streak = ?, powerups_json = ?, powerup_use_json = NULL, last_seen_at = ? WHERE id = ?')
+                ->execute([$newScore, $newStreak, Game::bonusStateJson($bonus), $nowStr, $participantId]);
+        } else {
+            $db->prepare('UPDATE participants SET score = ?, streak = ?, current_question_index = ?, question_started_at = NULL, powerups_json = ?, powerup_use_json = NULL, retry_question_id = ?, retries_used = ?, last_seen_at = ? WHERE id = ?')
+                ->execute([
+                    $newScore,
+                    $newStreak,
+                    $nextIndex,
+                    Game::bonusStateJson($bonus),
+                    $newRetryId > 0 ? $newRetryId : null,
+                    $newRetriesUsed,
+                    $nowStr,
+                    $participantId,
+                ]);
+            $finishedAll = $nextIndex >= $count && $newRetryId === 0;
+        }
+    }
 
     $db->commit();
 } catch (Throwable $e) {
@@ -292,5 +359,7 @@ Response::ok([
     'powerups_gained' => [],
     'bonus' => $bonus,
     'bonus_awarded' => $bonusAwarded,
-    'finished_all_questions' => $isHostPaced ? false : $answeredAll,
+    'is_retry' => $isRetry,
+    'retry_pending' => $newRetryId > 0,
+    'finished_all_questions' => $isHostPaced ? false : $finishedAll,
 ]);

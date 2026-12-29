@@ -467,12 +467,15 @@
 
 /* --- Pacás háttér: minden nézeten, sötét tónusban is ---
    A lágy él a radial-gradientben van, nincs drága filter: blur.
-   Csak transform mozog, a will-change nem állandó. */
+   GPU optimalizálás: minden pacának saját kompozit rétege van (will-change),
+   a festés a saját dobozára korlátozódik (contain), a mozgás transformtal megy.
+   A megjelenés változatlan. */
 .blob-layer {
 	position: fixed;
 	inset: 0;
 	z-index: -10;
 	overflow: hidden;
+	contain: layout paint;
 	pointer-events: none;
 }
 .blob-layer--dark {
@@ -483,6 +486,10 @@
 	border-radius: 50%;
 	opacity: 0.62;
 	background: radial-gradient(circle at 38% 36%, var(--blob-a, transparent), var(--blob-b, transparent) 58%, transparent 76%);
+	contain: layout paint style;
+	will-change: transform, filter;
+	backface-visibility: hidden;
+	-webkit-backface-visibility: hidden;
 	animation:
 		blob-drift var(--dur, 30s) ease-in-out infinite,
 		blob-hue var(--hue-dur, 22s) linear infinite;
@@ -732,6 +739,7 @@
 	}
 	.blob {
 		opacity: 0.4;
+		will-change: auto;
 	}
 	a,
 	button,

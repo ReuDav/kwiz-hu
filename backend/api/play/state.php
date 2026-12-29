@@ -29,12 +29,11 @@ $mode = (string) $p['mode'];
 $pace = (string) $p['pace_type'];
 $settings = $p['settings'];
 $gameStyle = (string) ($settings['game_style'] ?? 'classic');
+$isOpen = Game::isSessionOpen($p);
 
 $db->prepare('UPDATE participants SET last_seen_at = ? WHERE id = ?')->execute([now_utc(), $participantId]);
 
-$quizStmt = $db->prepare('SELECT id, title FROM quizzes WHERE id = ? LIMIT 1');
-$quizStmt->execute([(int) $p['quiz_id']]);
-$quizRow = $quizStmt->fetch() ?: ['id' => (int) $p['quiz_id'], 'title' => ''];
+$quizRow = ['id' => (int) $p['quiz_id'], 'title' => (string) ($p['quiz_title'] ?? '')];
 
 $questions = Game::sessionQuestions($settings, Quiz::fetchQuestions($db, (int) $p['quiz_id'], true));
 $count = count($questions);
@@ -45,14 +44,33 @@ $isRevealed = $isHostPaced && $p['session_revealed_at'] !== null;
 
 $index = 0;
 $startedAt = null;
+$isRetryQuestion = false;
 
 if ($isHostPaced) {
     $index = (int) $p['session_index'];
     $startedAt = $p['session_started_at'] !== null ? (string) $p['session_started_at'] : null;
 } else {
-    $index = (int) $p['current_question_index'];
+    $retryQuestionId = isset($p['retry_question_id']) && $p['retry_question_id'] !== null ? (int) $p['retry_question_id'] : 0;
+    if ($retryQuestionId > 0) {
+        $retryIndex = null;
+        foreach ($questions as $qi => $qq) {
+            if ((int) $qq['id'] === $retryQuestionId) {
+                $retryIndex = $qi;
+                break;
+            }
+        }
+        if ($retryIndex === null) {
+            $db->prepare('UPDATE participants SET retry_question_id = NULL WHERE id = ?')->execute([$participantId]);
+        } else {
+            $index = $retryIndex;
+            $isRetryQuestion = true;
+        }
+    }
+    if (!$isRetryQuestion) {
+        $index = (int) $p['current_question_index'];
+    }
     $startedAt = $p['question_started_at'] !== null ? (string) $p['question_started_at'] : null;
-    if ($status === 'active' && $index >= 0 && $index < $count && $startedAt === null && $arm) {
+    if ($isOpen && $status === 'active' && $index >= 0 && $index < $count && $startedAt === null && $arm) {
         $startedAt = now_utc_ms();
         $db->prepare('UPDATE participants SET question_started_at = ? WHERE id = ?')->execute([$startedAt, $participantId]);
     }
@@ -60,12 +78,13 @@ if ($isHostPaced) {
 
 $questionOut = null;
 
-if ($status === 'active' && $index >= 0 && $index < $count) {
+if ($isOpen && $status === 'active' && $index >= 0 && $index < $count) {
     $question = $questions[$index];
 
     $stmt = $db->prepare('SELECT * FROM responses WHERE session_id = ? AND participant_id = ? AND question_id = ? LIMIT 1');
     $stmt->execute([$sessionId, $participantId, (int) $question['id']]);
     $response = $stmt->fetch();
+    $hasResponse = is_array($response);
 
     $activeUse = Game::activePowerupUse($p, (int) $question['id']);
     $timeFrozen = $activeUse !== null && ($activeUse['powerup'] ?? '') === 'time_freeze';
@@ -80,6 +99,18 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
     }
 
     $questionOut = Game::publicQuestion($question, $index);
+    // A következő kérdés képének címe előtöltéshez (a választ nem tartalmazza).
+    $nextMediaUrl = null;
+    if (!$isRetryQuestion && $index + 1 < $count) {
+        $nextQuestion = $questions[$index + 1];
+        $nextMeta = is_array($nextQuestion['metadata'] ?? null) ? $nextQuestion['metadata'] : [];
+        $metaImage = $nextMeta['image_url'] ?? null;
+        $candidate = is_string($metaImage) && $metaImage !== '' ? $metaImage : ($nextQuestion['media_url'] ?? null);
+        if (is_string($candidate) && $candidate !== '') {
+            $nextMediaUrl = $candidate;
+        }
+    }
+    $questionOut['next_media_url'] = $nextMediaUrl;
     if ($question['type'] === 'discussion_board') {
         $qmeta = is_array($question['metadata'] ?? null) ? $question['metadata'] : [];
         $questionOut['board'] = Game::discussionBoard($db, $sessionId, (int) $question['id'], $participantId, $qmeta);
@@ -101,15 +132,25 @@ if ($status === 'active' && $index >= 0 && $index < $count) {
         $questionOut['metadata'] = $question['metadata'] ?? new stdClass();
         $questionOut['explanation'] = $question['explanation'] ?? null;
     }
-    $questionOut['already_answered'] = is_array($response);
-    $questionOut['my_answer'] = is_array($response) ? json_decode((string) $response['selected_answer_json'], true) : null;
-    $questionOut['my_is_correct'] = is_array($response) && $response['is_correct'] !== null ? ((int) $response['is_correct'] === 1) : null;
-    $questionOut['my_points'] = is_array($response) ? (int) $response['points_earned'] : null;
+    $questionOut['is_retry'] = $isRetryQuestion;
+    if ($isRetryQuestion) {
+        // Újrapróbálkozás: a régi válasz ellenére újra lehet válaszolni.
+        $questionOut['already_answered'] = false;
+        $questionOut['my_answer'] = null;
+        $questionOut['my_is_correct'] = null;
+        $questionOut['my_points'] = null;
+    } else {
+        $questionOut['already_answered'] = $hasResponse;
+        $questionOut['my_answer'] = $hasResponse ? json_decode((string) $response['selected_answer_json'], true) : null;
+        $questionOut['my_is_correct'] = $hasResponse && $response['is_correct'] !== null ? ((int) $response['is_correct'] === 1) : null;
+        $questionOut['my_points'] = $hasResponse ? (int) $response['points_earned'] : null;
+    }
 }
 
 // Utólagos áttekintés a játék végén, vagy ha a játékos már minden kérdésre válaszolt
 $review = null;
-$completed = ($status === 'finished') || (!$isHostPaced && $status === 'active' && $index >= $count);
+$completed = ($status === 'finished')
+    || (!$isHostPaced && $status === 'active' && $isOpen && !$isRetryQuestion && $index >= $count);
 if ($completed) {
     $stmt = $db->prepare('SELECT * FROM responses WHERE session_id = ? AND participant_id = ?');
     $stmt->execute([$sessionId, $participantId]);
@@ -121,6 +162,9 @@ if ($completed) {
     $review = [];
     foreach ($questions as $i => $q) {
         $r = $myResponses[(int) $q['id']] ?? null;
+        $firstTry = $r !== null && isset($r['first_try_correct']) && $r['first_try_correct'] !== null
+            ? ((int) $r['first_try_correct'] === 1)
+            : ($r !== null && $r['is_correct'] !== null ? ((int) $r['is_correct'] === 1) : null);
         $review[] = [
             'id' => (int) $q['id'],
             'index' => $i,
@@ -137,11 +181,13 @@ if ($completed) {
             'my_is_correct' => $r !== null && $r['is_correct'] !== null ? ((int) $r['is_correct'] === 1) : null,
             'my_points' => $r !== null ? (int) $r['points_earned'] : 0,
             'my_time_ms' => $r !== null ? (int) $r['response_time_ms'] : null,
+            'attempt_count' => $r !== null ? (int) ($r['attempt_count'] ?? 1) : 0,
+            'first_try_failed' => $firstTry === false,
         ];
     }
 }
 
-$rankInfo = Game::rank($db, $sessionId, $participantId);
+$boardInfo = Game::board($db, $sessionId, $participantId);
 
 Response::ok([
     'participant' => [
@@ -167,17 +213,20 @@ Response::ok([
         'question_count' => $count,
         'paused' => $isPaused,
         'revealed' => $isRevealed,
+        'opens_at' => isset($p['opens_at']) && $p['opens_at'] !== null ? iso_utc((string) $p['opens_at']) : null,
+        'not_open' => $status === 'active' && !$isOpen,
         'expires_at' => iso_utc($p['expires_at'] !== null ? (string) $p['expires_at'] : null),
+        'retry_count' => max(0, (int) ($settings['retry_count'] ?? 0)),
     ],
     'quiz' => [
         'id' => (int) $quizRow['id'],
         'title' => (string) $quizRow['title'],
     ],
     'question' => $questionOut,
-    'leaderboard' => Game::leaderboard($db, $sessionId, $participantId, 10),
-    'players' => Game::players($db, $sessionId, $participantId),
-    'rank' => $rankInfo['rank'],
-    'total_participants' => $rankInfo['total'],
+    'leaderboard' => $boardInfo['leaderboard'],
+    'players' => $boardInfo['players'],
+    'rank' => $boardInfo['rank'],
+    'total_participants' => $boardInfo['total'],
     'review' => $review,
     'server_time' => iso_utc(now_utc()),
 ]);

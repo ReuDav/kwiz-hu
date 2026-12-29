@@ -260,7 +260,7 @@
 						</div>
 						<p class="mt-2 break-words font-semibold text-slate-900">{q.question_text}</p>
 						{#if q.media_url}
-							<QuestionImage src={q.media_url} alt="Kérdés képe" style={q.metadata?.media_style} size="sm" class="mt-2" />
+							<QuestionImage src={q.media_url} alt="Kérdés képe" style={q.metadata?.media_style} size="sm" loading="lazy" class="mt-2" />
 						{/if}
 						{#if q.options.length > 0 && (q.type === 'multiple_choice' || q.type === 'multiple_select' || q.type === 'true_false' || q.type === 'poll')}
 							<ul class="mt-2 space-y-1 text-sm text-slate-600">

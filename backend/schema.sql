@@ -53,8 +53,8 @@ CREATE TABLE `quizzes` (
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_quizzes_creator` (`creator_id`),
-  KEY `idx_quizzes_public` (`is_public`),
+  KEY `idx_quizzes_creator_updated` (`creator_id`, `updated_at`),
+  KEY `idx_quizzes_public_updated` (`is_public`, `updated_at`),
   CONSTRAINT `fk_quizzes_creator` FOREIGN KEY (`creator_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -92,7 +92,7 @@ CREATE TABLE `questions` (
 -- mode: live | assigned
 -- pace_type: player | instructor
 -- status: waiting | active | finished
--- settings_json: {"game_style":"classic|test","show_correct_after":true,"powerups":true,"own_class":false}
+-- settings_json: {"game_style":"classic|test","show_correct_after":true,"powerups":true,"shuffle_questions":false,"retry_count":1,"own_class":false}
 CREATE TABLE `sessions` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `quiz_id` INT UNSIGNED NOT NULL,
@@ -103,6 +103,7 @@ CREATE TABLE `sessions` (
   `status` ENUM('waiting', 'active', 'finished') NOT NULL DEFAULT 'waiting',
   `current_question_index` INT NOT NULL DEFAULT 0,
   `question_started_at` DATETIME(3) NULL,
+  `opens_at` DATETIME NULL DEFAULT NULL, -- kiadott munkamenet: ettől tölthető ki
   `paused_at` DATETIME(3) NULL,
   `revealed_at` DATETIME(3) NULL,
   `settings_json` JSON NULL,
@@ -111,7 +112,7 @@ CREATE TABLE `sessions` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_sessions_join_code` (`join_code`),
   KEY `idx_sessions_quiz` (`quiz_id`),
-  KEY `idx_sessions_host` (`host_id`),
+  KEY `idx_sessions_host_created` (`host_id`, `created_at`),
   CONSTRAINT `fk_sessions_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_sessions_host` FOREIGN KEY (`host_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -126,6 +127,8 @@ CREATE TABLE `participants` (
   `score` INT NOT NULL DEFAULT 0,
   `streak` INT NOT NULL DEFAULT 0,
   `current_question_index` INT NOT NULL DEFAULT 0,
+  `retry_question_id` INT UNSIGNED NULL DEFAULT NULL,
+  `retries_used` INT NOT NULL DEFAULT 0,
   `question_started_at` DATETIME(3) NULL,
   `powerups_json` JSON NULL, -- bónusz és szuper képességek: {"progress":0,"choices":0,"strikes":0,"shield":0,"notice":null,"powers":["double_points","fifty_fifty","gift"]}
   `powerup_use_json` JSON NULL,
@@ -155,6 +158,9 @@ CREATE TABLE `responses` (
   `is_correct` TINYINT(1) NULL,
   `response_time_ms` INT NOT NULL DEFAULT 0,
   `points_earned` INT NOT NULL DEFAULT 0,
+  `attempt_count` INT NOT NULL DEFAULT 1,
+  `first_try_correct` TINYINT(1) NULL DEFAULT NULL,
+  `updated_at` DATETIME NULL DEFAULT NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_responses_participant_question` (`session_id`, `participant_id`, `question_id`),

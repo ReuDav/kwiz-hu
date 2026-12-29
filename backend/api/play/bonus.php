@@ -172,6 +172,7 @@ try {
         sort($targetIds);
         $myState['strikes'] = 0;
         $noticeBase = uniqid('super-', true);
+        $targetUpdates = [];
         $i = 0;
         foreach ($targetIds as $tid) {
             $target = $rows[$tid] ?? null;
@@ -192,8 +193,10 @@ try {
                 $targetState['notice'] = ['id' => $noticeBase . '-' . $i, 'kind' => 'hit', 'from' => $attackerNick, 'amount' => -$res['target_delta'], 'at' => $nowMs];
                 $messages[] = $nick . ': −' . (-$res['target_delta']) . ' pont.';
             }
-            $db->prepare('UPDATE participants SET score = ?, powerups_json = ?, last_seen_at = ? WHERE id = ?')
-                ->execute([$res['target_score'], Game::bonusStateJson($targetState), now_utc(), $tid]);
+            $targetUpdates[$tid] = [
+                'score' => $res['target_score'],
+                'powerups' => Game::bonusStateJson($targetState),
+            ];
             $results[] = [
                 'target_id' => $tid,
                 'nickname' => $nick,
@@ -202,6 +205,25 @@ try {
                 'attacker_delta' => $res['attacker_delta'],
             ];
             $i++;
+        }
+        // A célpontok frissítése egyetlen lekérdezéssel (nem célpontonként külön).
+        if ($targetUpdates !== []) {
+            $scoreCase = '';
+            $powerCase = '';
+            $caseParams = [];
+            foreach ($targetUpdates as $tid => $upd) {
+                $scoreCase .= ' WHEN ? THEN ?';
+                $caseParams[] = $tid;
+                $caseParams[] = $upd['score'];
+            }
+            foreach ($targetUpdates as $tid => $upd) {
+                $powerCase .= ' WHEN ? THEN ?';
+                $caseParams[] = $tid;
+                $caseParams[] = $upd['powerups'];
+            }
+            $in = implode(',', array_fill(0, count($targetUpdates), '?'));
+            $sql = 'UPDATE participants SET score = CASE id' . $scoreCase . ' END, powerups_json = CASE id' . $powerCase . ' END, last_seen_at = ? WHERE id IN (' . $in . ')';
+            $db->prepare($sql)->execute(array_merge($caseParams, [now_utc()], array_keys($targetUpdates)));
         }
     }
 

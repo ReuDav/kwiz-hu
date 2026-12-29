@@ -54,6 +54,7 @@ if (!function_exists('config')) {
 }
 
 require_once __DIR__ . '/utils/Response.php';
+require_once __DIR__ . '/utils/Cache.php';
 require_once __DIR__ . '/utils/Helpers.php';
 require_once __DIR__ . '/utils/Profanity.php';
 require_once __DIR__ . '/utils/Media.php';
